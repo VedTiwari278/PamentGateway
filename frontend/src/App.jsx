@@ -98,10 +98,14 @@ const router = createBrowserRouter([
           const url = new URL(request.url);
           const status = url.searchParams.get('status') || 'ALL';
           const search = url.searchParams.get('search') || '';
+          const page = Number(url.searchParams.get('page') || 1);
           const { data } = await api.get('/merchant/transactions', {
-            params: { status, search },
+            params: { status, search, page, limit: 10 },
           });
-          return { transactions: data.transactions || [] };
+          return {
+            transactions: data.transactions || [],
+            pagination: data.pagination || { total: 0, page: 1, limit: 10, totalPages: 1 },
+          };
         },
       },
       {

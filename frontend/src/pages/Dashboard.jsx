@@ -130,9 +130,35 @@ export default function Dashboard() {
               </>
             )}
           </div>
-          <p style={{ fontSize: '12.5px', color: 'var(--text-secondary)', marginTop: '8px' }}>
-            Active: <strong style={{ textTransform: 'capitalize' }}>{stats?.activeProvider || 'razorpay'}</strong>
-          </p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '10px' }}>
+            {(stats?.activeGateways && stats.activeGateways.length > 0
+              ? stats.activeGateways
+              : stats?.isConfigured
+                ? [stats?.activeProvider || 'razorpay']
+                : []
+            ).map((gw) => (
+              <span
+                key={gw}
+                style={{
+                  fontSize: '11.5px',
+                  fontWeight: 600,
+                  textTransform: 'capitalize',
+                  padding: '3px 9px',
+                  borderRadius: '980px',
+                  background: 'rgba(48, 209, 88, 0.14)',
+                  color: 'var(--accent-green)',
+                  border: '1px solid rgba(48, 209, 88, 0.25)',
+                }}
+              >
+                {gw}
+              </span>
+            ))}
+            {!stats?.isConfigured && (
+              <span style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>
+                No gateway configured
+              </span>
+            )}
+          </div>
         </Card>
 
         <Card hover>

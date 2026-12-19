@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useLoaderData } from 'react-router-dom';
 import { Copy, Check, RefreshCw, Shield, CheckCircle2 } from 'lucide-react';
-import api from '../api/client';
+import api, { API_ORIGIN } from '../api/client';
 import { useToast } from '../context/ToastContext';
 import Card from '../components/common/Card';
 import Input from '../components/common/Input';
@@ -120,9 +120,8 @@ export default function Credentials() {
     }
   };
 
-  const webhookUrl = `${window.location.origin.replace('5173', '5000')}/api/v1/webhook/${
-    config?.publicKey
-  }/${selectedProvider}`;
+  const apiOrigin = API_ORIGIN || window.location.origin.replace('5173', '5000');
+  const webhookUrl = `${apiOrigin}/api/v1/webhook/${config?.publicKey}/${selectedProvider}`;
 
   return (
     <div className="container" style={{ padding: '36px 32px 64px' }}>

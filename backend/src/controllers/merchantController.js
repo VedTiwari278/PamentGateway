@@ -189,6 +189,13 @@ exports.getDashboardStats = async (req, res) => {
       }
     }
 
+    const configuredProviders = config
+      ? getConfiguredProviders(config)
+      : { razorpay: false, cashfree: false, stripe: false };
+    const activeGateways = Object.entries(configuredProviders)
+      .filter(([, enabled]) => enabled)
+      .map(([name]) => name);
+
     res.json({
       success: true,
       stats: {
@@ -196,8 +203,10 @@ exports.getDashboardStats = async (req, res) => {
         paidCount,
         totalOrders,
         failedCount,
-        isConfigured: Boolean(config?.isConfigured),
+        isConfigured: activeGateways.length > 0 || Boolean(config?.isConfigured),
         activeProvider: config?.activeProvider || 'razorpay',
+        configuredProviders,
+        activeGateways,
         publicKey: config?.publicKey || '',
       },
       recentTransactions,
@@ -211,6 +220,8 @@ exports.getDashboardStats = async (req, res) => {
 exports.getTransactions = async (req, res) => {
   try {
     const { status, search, provider } = req.query;
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 10));
     const filter = { user: req.user._id };
 
     if (status && status !== 'ALL') {
@@ -233,12 +244,27 @@ exports.getTransactions = async (req, res) => {
       ];
     }
 
-    const transactions = await Transaction.find(filter)
-      .sort({ createdAt: -1 })
-      .limit(100)
-      .lean();
+    const [total, transactions] = await Promise.all([
+      Transaction.countDocuments(filter),
+      Transaction.find(filter)
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+    ]);
 
-    res.json({ success: true, transactions });
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+
+    res.json({
+      success: true,
+      transactions,
+      pagination: {
+        total,
+        page,
+        limit,
+        totalPages,
+      },
+    });
   } catch (error) {
     console.error('Get transactions error:', error);
     res.status(500).json({ success: false, message: 'Failed to load transactions.' });

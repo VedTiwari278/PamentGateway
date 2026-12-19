@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useLoaderData } from 'react-router-dom';
 import { Play } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { API_ORIGIN } from '../api/client';
 import Card from '../components/common/Card';
 import CodeBlock from '../components/common/CodeBlock';
 import Button from '../components/common/Button';
@@ -34,7 +35,8 @@ export default function IntegrationGuide() {
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState('');
 
-  const apiBase = 'http://localhost:5000/api/v1';
+  const apiOrigin = API_ORIGIN || window.location.origin.replace('5173', '5000');
+  const apiBase = `${apiOrigin}/api/v1`;
 
   const handleTestCheckout = async () => {
     setTesting(true);

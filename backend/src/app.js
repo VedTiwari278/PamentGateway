@@ -9,9 +9,13 @@ const merchantRoutes = require('./routes/merchantRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
 
 const app = express();
+const isProd = process.env.NODE_ENV === 'production';
+
+// Trust reverse proxy (Render, Railway, Nginx, Cloudflare) for secure cookies & IP
+app.set('trust proxy', 1);
 
 app.use(helmet());
-app.use(morgan('dev'));
+app.use(morgan(isProd ? 'combined' : 'dev'));
 app.use(cookieParser());
 app.use(
   express.json({
@@ -21,8 +25,20 @@ app.use(
   })
 );
 
+const allowedClientOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
+  .split(',')
+  .map((url) => url.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
 const dashboardCors = cors({
-  origin: process.env.CLIENT_URL || 'http://localhost:5173',
+  origin: (origin, callback) => {
+    if (!origin) return callback(null, true);
+    const normalized = origin.replace(/\/+$/, '');
+    if (allowedClientOrigins.includes(normalized)) {
+      return callback(null, true);
+    }
+    return callback(new Error(`CORS blocked for origin: ${origin}`));
+  },
   credentials: true,
 });
 
@@ -43,7 +59,11 @@ const gatewayCors = cors({
 });
 
 app.get('/health', (req, res) => {
-  res.json({ status: 'ok', service: 'FluxPay Multi-Tenant Payment Gateway' });
+  res.json({
+    status: 'ok',
+    env: process.env.NODE_ENV || 'development',
+    service: 'FluxPay Multi-Tenant Payment Gateway',
+  });
 });
 
 app.use('/api/auth', dashboardCors, authRoutes);
