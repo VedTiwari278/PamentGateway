@@ -111,11 +111,53 @@ const parseWebhook = ({ secrets, headers, rawBody, body }) => {
   };
 };
 
+const createPaymentLink = async ({
+  config,
+  secrets,
+  amountInSubunits,
+  currency = 'INR',
+  description,
+  customerEmail,
+  customerPhone,
+  returnUrl,
+}) => {
+  const razorpay = new Razorpay({
+    key_id: config.razorpayKeyId,
+    key_secret: secrets.keySecret,
+  });
+
+  const payload = {
+    amount: amountInSubunits,
+    currency: currency.toUpperCase(),
+    description: description || `${config.businessName || 'FluxPay'} Payment`,
+    customer: {
+      email: customerEmail || undefined,
+      contact: customerPhone || undefined,
+    },
+    notify: {
+      sms: false,
+      email: Boolean(customerEmail),
+    },
+    callback_url: returnUrl || undefined,
+    callback_method: returnUrl ? 'get' : undefined,
+  };
+
+  const link = await razorpay.paymentLink.create(payload);
+
+  return {
+    linkId: link.id,
+    paymentUrl: link.short_url,
+    amount: link.amount,
+    currency: link.currency,
+  };
+};
+
 module.exports = {
   provider: 'razorpay',
   isConfigured,
   getDecryptedSecrets,
   createOrder,
+  createPaymentLink,
   verifyPayment,
   refundPayment,
   parseWebhook,

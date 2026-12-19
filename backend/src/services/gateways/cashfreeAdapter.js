@@ -212,11 +212,62 @@ const parseWebhook = ({ secrets, headers, rawBody, body }) => {
   };
 };
 
+const createPaymentLink = async ({
+  config,
+  secrets,
+  amountInSubunits,
+  currency = 'INR',
+  description,
+  customerEmail,
+  customerPhone,
+  returnUrl,
+}) => {
+  const linkId = `plink_${Date.now()}`;
+  const linkAmount = Number((amountInSubunits / 100).toFixed(2));
+
+  const payload = {
+    link_id: linkId,
+    link_amount: linkAmount,
+    link_currency: (currency || 'INR').toUpperCase(),
+    link_purpose: description || `${config.businessName || 'FluxPay'} Payment`,
+    customer_details: {
+      customer_phone: customerPhone || '9999999999',
+      customer_email: customerEmail || 'customer@example.com',
+    },
+    link_notify: {
+      send_sms: false,
+      send_email: false,
+    },
+    link_meta: returnUrl ? { return_url: returnUrl } : undefined,
+  };
+
+  const response = await fetch(`${getBaseUrl(config.cashfreeEnv)}/links`, {
+    method: 'POST',
+    headers: getHeaders(config, secrets),
+    body: JSON.stringify(payload),
+  });
+
+  const data = await response.json();
+  if (!response.ok || !data?.link_url) {
+    const err = new Error(data?.message || 'Failed to create Cashfree payment link.');
+    err.statusCode = response.status === 401 ? 401 : response.status || 500;
+    throw err;
+  }
+
+  return {
+    linkId: data.link_id || linkId,
+    paymentUrl: data.link_url,
+    amount: amountInSubunits,
+    currency: (data.link_currency || currency || 'INR').toUpperCase(),
+  };
+};
+
 module.exports = {
   provider: 'cashfree',
   isConfigured,
   getDecryptedSecrets,
   createOrder,
+  createPaymentLink,
   verifyPayment,
   refundPayment,
   parseWebhook,

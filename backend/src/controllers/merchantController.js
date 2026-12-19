@@ -293,3 +293,94 @@ exports.getTransactions = async (req, res) => {
     res.status(500).json({ success: false, message: 'Failed to load transactions.' });
   }
 };
+
+exports.createPaymentLink = async (req, res) => {
+  try {
+    const {
+      provider: requestedProvider,
+      amount,
+      currency = 'INR',
+      description,
+      customerEmail,
+      customerPhone,
+      returnUrl,
+    } = req.body;
+
+    if (!amount || Number(amount) <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'A valid positive amount is required.',
+      });
+    }
+
+    const config = await MerchantConfig.findOne({ user: req.user._id });
+    if (!config) {
+      return res.status(404).json({
+        success: false,
+        message: 'Merchant configuration not found.',
+      });
+    }
+
+    const provider = String(requestedProvider || config.activeProvider || 'razorpay').toLowerCase();
+    const adapter = getGatewayAdapter(provider);
+
+    if (!adapter.isConfigured(config)) {
+      return res.status(400).json({
+        success: false,
+        message: `${provider} credentials are not configured yet. Please save them in Credentials.`,
+      });
+    }
+
+    const secrets = adapter.getDecryptedSecrets(config);
+    const amountInSubunits = Math.round(Number(amount) * 100);
+
+    const linkResult = await adapter.createPaymentLink({
+      config,
+      secrets,
+      amountInSubunits,
+      currency,
+      description,
+      customerEmail,
+      customerPhone,
+      returnUrl,
+    });
+
+    await Transaction.create({
+      user: req.user._id,
+      provider,
+      providerOrderId: linkResult.linkId,
+      razorpayOrderId: provider === 'razorpay' ? linkResult.linkId : '',
+      amount: linkResult.amount,
+      currency: linkResult.currency,
+      receipt: linkResult.linkId,
+      status: 'CREATED',
+      customerEmail: customerEmail || '',
+      notes: { type: 'PAYMENT_LINK', description: description || '', url: linkResult.paymentUrl },
+    });
+
+    await deleteCache(`merchant:${req.user._id}:stats`);
+
+    const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=${encodeURIComponent(
+      linkResult.paymentUrl
+    )}`;
+
+    res.status(201).json({
+      success: true,
+      provider,
+      linkId: linkResult.linkId,
+      paymentUrl: linkResult.paymentUrl,
+      qrCodeUrl,
+      amount: linkResult.amount,
+      currency: linkResult.currency,
+    });
+  } catch (error) {
+    console.error('Create payment link error:', error);
+    const status = error?.statusCode || 500;
+    const rawMsg =
+      error?.error?.description || error.message || 'Failed to generate payment link.';
+    res.status(status).json({
+      success: false,
+      message: rawMsg,
+    });
+  }
+};

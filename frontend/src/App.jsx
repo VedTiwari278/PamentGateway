@@ -21,6 +21,7 @@ import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import Credentials from './pages/Credentials';
 import Transactions from './pages/Transactions';
+import PaymentLinks from './pages/PaymentLinks';
 import IntegrationGuide from './pages/IntegrationGuide';
 import Profile from './pages/Profile';
 import ErrorPage from './pages/ErrorPage';
@@ -97,6 +98,22 @@ const router = createBrowserRouter([
         element: (
           <ProtectedRoute>
             <Credentials />
+          </ProtectedRoute>
+        ),
+        loader: async () => {
+          try {
+            const { data } = await api.get('/merchant/config');
+            return data.config;
+          } catch (err) {
+            return handleLoaderError(err);
+          }
+        },
+      },
+      {
+        path: '/payment-links',
+        element: (
+          <ProtectedRoute>
+            <PaymentLinks />
           </ProtectedRoute>
         ),
         loader: async () => {

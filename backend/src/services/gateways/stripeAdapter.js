@@ -140,11 +140,51 @@ const parseWebhook = ({ secrets, headers, rawBody }) => {
   }
 };
 
+const createPaymentLink = async ({
+  config,
+  secrets,
+  amountInSubunits,
+  currency = 'INR',
+  description,
+  customerEmail,
+  returnUrl,
+}) => {
+  const stripe = new Stripe(secrets.secretKey);
+  const baseSuccessUrl = returnUrl || process.env.CLIENT_URL?.split(',')[0]?.trim() || 'http://localhost:5173';
+
+  const session = await stripe.checkout.sessions.create({
+    mode: 'payment',
+    customer_email: customerEmail || undefined,
+    line_items: [
+      {
+        price_data: {
+          currency: (currency || 'INR').toLowerCase(),
+          unit_amount: amountInSubunits,
+          product_data: {
+            name: description || `${config.businessName || 'FluxPay'} Payment`,
+          },
+        },
+        quantity: 1,
+      },
+    ],
+    success_url: `${baseSuccessUrl.replace(/\/+$/, '')}/transactions`,
+    cancel_url: `${baseSuccessUrl.replace(/\/+$/, '')}/payment-links`,
+  });
+
+  return {
+    linkId: session.id,
+    paymentUrl: session.url,
+    amount: amountInSubunits,
+    currency: (currency || 'INR').toUpperCase(),
+  };
+};
+
 module.exports = {
   provider: 'stripe',
   isConfigured,
   getDecryptedSecrets,
   createOrder,
+  createPaymentLink,
   verifyPayment,
   refundPayment,
   parseWebhook,
