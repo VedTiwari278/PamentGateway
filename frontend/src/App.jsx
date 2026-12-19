@@ -23,6 +23,7 @@ import Credentials from './pages/Credentials';
 import Transactions from './pages/Transactions';
 import IntegrationGuide from './pages/IntegrationGuide';
 import Profile from './pages/Profile';
+import ErrorPage from './pages/ErrorPage';
 
 function RootLayout() {
   const navigation = useNavigation();
@@ -43,12 +44,16 @@ const handleLoaderError = (err) => {
   if (err?.response?.status === 401) {
     return redirect('/login');
   }
+  if (err?.code === 'ECONNABORTED' || err?.code === 'ERR_CANCELED' || err?.message === 'Request aborted') {
+    return null;
+  }
   throw err;
 };
 
 const router = createBrowserRouter([
   {
     element: <RootLayout />,
+    errorElement: <ErrorPage />,
     children: [
       { path: '/', element: <Home /> },
       { path: '/login', element: <Login /> },
