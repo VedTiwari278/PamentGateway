@@ -1,6 +1,7 @@
 const MerchantConfig = require('../models/MerchantConfig');
 const Transaction = require('../models/Transaction');
 const { getGatewayAdapter } = require('../services/gateways');
+const { deleteCache } = require('../config/redis');
 
 exports.createOrder = async (req, res) => {
   try {
@@ -50,6 +51,7 @@ exports.createOrder = async (req, res) => {
       customerEmail: customerEmail || '',
       notes,
     });
+    await deleteCache(`merchant:${config.user}:stats`);
 
     res.status(201).json({
       success: true,
@@ -108,6 +110,7 @@ exports.verifyPayment = async (req, res) => {
       }
       tx.status = result.status;
       await tx.save();
+      await deleteCache(`merchant:${req.merchantConfig.user}:stats`);
     }
 
     if (!result.verified) {

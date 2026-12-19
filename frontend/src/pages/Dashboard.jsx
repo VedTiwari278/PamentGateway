@@ -56,35 +56,129 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {!stats?.isConfigured && (
+      {(!stats?.isConfigured || (stats?.totalOrders || 0) === 0) && (
         <Card
           style={{
             marginBottom: '22px',
             background: 'rgba(0, 113, 227, 0.05)',
-            borderColor: 'rgba(0, 113, 227, 0.2)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: '14px',
+            borderColor: 'rgba(0, 113, 227, 0.22)',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <AlertCircle size={20} color="#0071E3" />
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '10px',
+              marginBottom: '16px',
+            }}
+          >
             <div>
-              <p style={{ fontWeight: 600, fontSize: '14.5px' }}>
-                Payment gateway credentials not connected yet
+              <p style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--accent-blue)', letterSpacing: '0.06em' }}>
+                FIRST-TIME SETUP GUIDE
               </p>
-              <p style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-                Connect Razorpay, Cashfree, or Stripe credentials to activate your personal payment API.
+              <h2 style={{ fontSize: '18px', fontWeight: 600, marginTop: '2px' }}>
+                Start accepting payments in 3 easy steps
+              </h2>
+            </div>
+            <span
+              style={{
+                fontSize: '12px',
+                fontWeight: 600,
+                padding: '4px 10px',
+                borderRadius: '980px',
+                background: 'var(--btn-sec-bg)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              {(stats?.isConfigured ? 1 : 0) + ((stats?.totalOrders || 0) > 0 ? 1 : 0) + (copied ? 1 : 0)} / 3 done
+            </span>
+          </div>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+              gap: '12px',
+            }}
+          >
+            <div
+              style={{
+                padding: '14px',
+                borderRadius: '14px',
+                background: 'var(--bg-primary)',
+                border: '1px solid var(--border-light)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
+                {stats?.isConfigured ? (
+                  <CheckCircle2 size={18} color="#28CD41" />
+                ) : (
+                  <AlertCircle size={18} color="#0071E3" />
+                )}
+                <strong style={{ fontSize: '14px' }}>1. Connect Gateway</strong>
+              </div>
+              <p style={{ fontSize: '12.5px', color: 'var(--text-secondary)', marginBottom: '10px' }}>
+                Add Razorpay, Cashfree, or Stripe keys securely.
               </p>
+              <Link to="/credentials">
+                <Button variant={stats?.isConfigured ? 'secondary' : 'primary'} size="sm">
+                  {stats?.isConfigured ? 'Manage Keys' : 'Connect Now'} <ArrowUpRight size={14} />
+                </Button>
+              </Link>
+            </div>
+
+            <div
+              style={{
+                padding: '14px',
+                borderRadius: '14px',
+                background: 'var(--bg-primary)',
+                border: '1px solid var(--border-light)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
+                {copied ? (
+                  <CheckCircle2 size={18} color="#28CD41" />
+                ) : (
+                  <Copy size={16} color="var(--accent-blue)" />
+                )}
+                <strong style={{ fontSize: '14px' }}>2. Copy Public Key</strong>
+              </div>
+              <p style={{ fontSize: '12.5px', color: 'var(--text-secondary)', marginBottom: '10px' }}>
+                Use it in your app&apos;s <span className="mono">x-public-key</span> header.
+              </p>
+              <Button variant="secondary" size="sm" onClick={copyPublicKey}>
+                {copied ? 'Copied!' : 'Copy Key'}
+              </Button>
+            </div>
+
+            <div
+              style={{
+                padding: '14px',
+                borderRadius: '14px',
+                background: 'var(--bg-primary)',
+                border: '1px solid var(--border-light)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
+                {(stats?.totalOrders || 0) > 0 ? (
+                  <CheckCircle2 size={18} color="#28CD41" />
+                ) : (
+                  <ArrowUpRight size={18} color="var(--accent-blue)" />
+                )}
+                <strong style={{ fontSize: '14px' }}>3. Integrate &amp; Test</strong>
+              </div>
+              <p style={{ fontSize: '12.5px', color: 'var(--text-secondary)', marginBottom: '10px' }}>
+                Copy the ready-made snippet and run a test order.
+              </p>
+              <Link to="/guide">
+                <Button variant={stats?.isConfigured ? 'primary' : 'secondary'} size="sm">
+                  Open Setup Guide <ArrowUpRight size={14} />
+                </Button>
+              </Link>
             </div>
           </div>
-          <Link to="/credentials">
-            <Button variant="primary" size="sm">
-              Connect Gateway <ArrowUpRight size={14} />
-            </Button>
-          </Link>
         </Card>
       )}
 

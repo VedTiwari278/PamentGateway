@@ -2,6 +2,7 @@ const MerchantConfig = require('../models/MerchantConfig');
 const Transaction = require('../models/Transaction');
 const { encrypt, generateApiKey } = require('../utils/crypto');
 const { getGatewayAdapter, SUPPORTED_PROVIDERS } = require('../services/gateways');
+const { getCache, setCache, deleteCache, deleteCacheByPattern } = require('../config/redis');
 
 const getConfiguredProviders = (config) => ({
   razorpay: getGatewayAdapter('razorpay').isConfigured(config),
@@ -32,6 +33,12 @@ const formatConfigResponse = (config) => ({
 
 exports.getConfig = async (req, res) => {
   try {
+    const cacheKey = `merchant:${req.user._id}:config`;
+    const cached = await getCache(cacheKey);
+    if (cached) {
+      return res.json({ success: true, config: cached, cached: true });
+    }
+
     let config = await MerchantConfig.findOne({ user: req.user._id });
 
     if (!config) {
@@ -43,9 +50,12 @@ exports.getConfig = async (req, res) => {
       });
     }
 
+    const formatted = formatConfigResponse(config);
+    await setCache(cacheKey, formatted, 60);
+
     res.json({
       success: true,
-      config: formatConfigResponse(config),
+      config: formatted,
     });
   } catch (error) {
     console.error('Get config error:', error);
@@ -120,6 +130,7 @@ exports.saveConfig = async (req, res) => {
     config.isConfigured = activeAdapter.isConfigured(config);
 
     await config.save();
+    await deleteCache(`merchant:${req.user._id}:config`, `merchant:${req.user._id}:stats`);
 
     res.json({
       success: true,
@@ -142,6 +153,7 @@ exports.regenerateKeys = async (req, res) => {
     config.publicKey = generateApiKey('pk_live');
     config.secretKey = generateApiKey('sk_live');
     await config.save();
+    await deleteCacheByPattern(`merchant:${req.user._id}:*`);
 
     res.json({
       success: true,
@@ -158,6 +170,11 @@ exports.regenerateKeys = async (req, res) => {
 exports.getDashboardStats = async (req, res) => {
   try {
     const userId = req.user._id;
+    const cacheKey = `merchant:${userId}:stats`;
+    const cached = await getCache(cacheKey);
+    if (cached) {
+      return res.json({ success: true, ...cached, cached: true });
+    }
 
     const [statsResult, recentTransactions, config] = await Promise.all([
       Transaction.aggregate([
@@ -196,8 +213,7 @@ exports.getDashboardStats = async (req, res) => {
       .filter(([, enabled]) => enabled)
       .map(([name]) => name);
 
-    res.json({
-      success: true,
+    const payload = {
       stats: {
         totalVolumeInr: (totalVolumePaise / 100).toFixed(2),
         paidCount,
@@ -210,6 +226,13 @@ exports.getDashboardStats = async (req, res) => {
         publicKey: config?.publicKey || '',
       },
       recentTransactions,
+    };
+
+    await setCache(cacheKey, payload, 30);
+
+    res.json({
+      success: true,
+      ...payload,
     });
   } catch (error) {
     console.error('Dashboard stats error:', error);
