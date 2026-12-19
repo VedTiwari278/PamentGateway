@@ -465,12 +465,81 @@ select {
   white-space: nowrap;
 }
 
+.mobile-menu-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--border-light);
+  background: var(--btn-sec-bg);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.mobile-nav-drawer {
+  display: none;
+}
+
 @media (max-width: 768px) {
-  .container,
+  .container {
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+    padding-top: 24px !important;
+  }
   .apple-nav-inner {
     padding: 0 16px;
   }
-  .nav-links-desktop {
+  .nav-links-desktop,
+  .nav-user-desktop {
     display: none;
+  }
+  .mobile-menu-btn {
+    display: inline-flex;
+  }
+  .mobile-nav-drawer {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 16px 16px;
+    background: var(--bg-primary);
+    border-bottom: 1px solid var(--border-light);
+  }
+  .mobile-nav-link {
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-size: 14.5px;
+    font-weight: 500;
+    color: var(--text-secondary);
+  }
+  .mobile-nav-link.active,
+  .mobile-nav-link:hover {
+    color: var(--text-primary);
+    background: var(--btn-sec-bg);
+  }
+  .apple-card {
+    padding: 20px 16px;
+    border-radius: 16px;
+  }
+  .apple-table-wrap {
+    -webkit-overflow-scrolling: touch;
+  }
+  .apple-table {
+    min-width: 600px;
+  }
+  .subtitle {
+    font-size: 14.5px;
+  }
+  .dynamic-island-toast {
+    max-width: calc(100vw - 24px);
+    white-space: normal;
+  }
+}
+
+@media (max-width: 480px) {
+  .bento-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
   }
 }
