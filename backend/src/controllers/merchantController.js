@@ -384,3 +384,60 @@ exports.createPaymentLink = async (req, res) => {
     });
   }
 };
+
+exports.syncPaymentLinks = async (req, res) => {
+  try {
+    const config = await MerchantConfig.findOne({ user: req.user._id });
+    if (!config) {
+      return res.status(404).json({ success: false, message: 'Merchant config not found.' });
+    }
+
+    const pendingLinks = await Transaction.find({
+      user: req.user._id,
+      status: 'CREATED',
+      $or: [{ 'notes.type': 'PAYMENT_LINK' }, { providerOrderId: /^plink_/ }],
+    }).limit(25);
+
+    let updatedCount = 0;
+
+    for (const tx of pendingLinks) {
+      const provider = tx.provider || 'razorpay';
+      const adapter = getGatewayAdapter(provider);
+      if (!adapter.fetchPaymentLinkStatus || !adapter.isConfigured(config)) continue;
+
+      try {
+        const secrets = adapter.getDecryptedSecrets(config);
+        const result = await adapter.fetchPaymentLinkStatus({
+          config,
+          secrets,
+          linkId: tx.providerOrderId || tx.razorpayOrderId,
+        });
+
+        if (result.status !== 'CREATED' || (result.paymentId && !tx.providerPaymentId)) {
+          tx.status = result.status;
+          if (result.paymentId) {
+            tx.providerPaymentId = result.paymentId;
+            if (provider === 'razorpay') tx.razorpayPaymentId = result.paymentId;
+          }
+          await tx.save();
+          updatedCount += 1;
+        }
+      } catch (err) {
+        console.warn(`Sync link ${tx.providerOrderId} skipped:`, err.message);
+      }
+    }
+
+    if (updatedCount > 0) {
+      await deleteCache(`merchant:${req.user._id}:stats`);
+    }
+
+    res.json({
+      success: true,
+      checked: pendingLinks.length,
+      updated: updatedCount,
+    });
+  } catch (error) {
+    console.error('Sync payment links error:', error);
+    res.status(500).json({ success: false, message: 'Failed to sync payment links.' });
+  }
+};

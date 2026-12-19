@@ -96,17 +96,20 @@ const parseWebhook = ({ secrets, headers, rawBody, body }) => {
 
   const event = body?.event;
   const paymentEntity = body?.payload?.payment?.entity;
+  const paymentLinkEntity = body?.payload?.payment_link?.entity;
 
   let nextStatus = null;
-  if (event === 'payment.captured') nextStatus = 'PAID';
-  if (event === 'payment.failed') nextStatus = 'FAILED';
+  if (event === 'payment.captured' || event === 'payment_link.paid') nextStatus = 'PAID';
+  if (event === 'payment.failed' || event === 'payment_link.expired' || event === 'payment_link.cancelled') {
+    nextStatus = 'FAILED';
+  }
   if (event === 'refund.created') nextStatus = 'REFUNDED';
 
   return {
     configured: true,
     valid: true,
-    orderId: paymentEntity?.order_id || '',
-    paymentId: paymentEntity?.id || '',
+    orderId: paymentLinkEntity?.id || paymentEntity?.order_id || '',
+    paymentId: paymentEntity?.id || paymentLinkEntity?.payments?.[0]?.payment_id || '',
     nextStatus,
   };
 };
@@ -152,12 +155,32 @@ const createPaymentLink = async ({
   };
 };
 
+const fetchPaymentLinkStatus = async ({ config, secrets, linkId }) => {
+  const razorpay = new Razorpay({
+    key_id: config.razorpayKeyId,
+    key_secret: secrets.keySecret,
+  });
+
+  const link = await razorpay.paymentLink.fetch(linkId);
+  const firstPayment = Array.isArray(link?.payments) ? link.payments[0] : null;
+  const paymentId = firstPayment?.payment_id || '';
+
+  if (link?.status === 'paid') {
+    return { status: 'PAID', paymentId };
+  }
+  if (link?.status === 'expired' || link?.status === 'cancelled') {
+    return { status: 'FAILED', paymentId };
+  }
+  return { status: 'CREATED', paymentId };
+};
+
 module.exports = {
   provider: 'razorpay',
   isConfigured,
   getDecryptedSecrets,
   createOrder,
   createPaymentLink,
+  fetchPaymentLinkStatus,
   verifyPayment,
   refundPayment,
   parseWebhook,

@@ -1,12 +1,34 @@
 import { useState } from 'react';
-import { useLoaderData, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useLoaderData, useSearchParams, useRevalidator } from 'react-router-dom';
+import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
+import api from '../api/client';
+import { useToast } from '../context/ToastContext';
 import Card from '../components/common/Card';
 import Badge from '../components/common/Badge';
 
 export default function Transactions() {
   const { transactions, pagination } = useLoaderData();
   const [searchParams, setSearchParams] = useSearchParams();
+  const revalidator = useRevalidator();
+  const toast = useToast();
+  const [syncing, setSyncing] = useState(false);
+
+  const handleSyncLinks = async () => {
+    setSyncing(true);
+    try {
+      const { data } = await api.post('/merchant/sync-payment-links');
+      if (data.updated > 0) {
+        toast.success(`Synced ${data.updated} payment(s)!`);
+      } else {
+        toast.info(`Checked ${data.checked} pending link(s) — all up to date.`);
+      }
+      revalidator.revalidate();
+    } catch {
+      toast.error('Failed to sync payment links.');
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   const currentStatus = searchParams.get('status') || 'ALL';
   const [search, setSearch] = useState(searchParams.get('search') || '');
@@ -94,6 +116,14 @@ export default function Transactions() {
             />
             <button type="submit" className="btn btn-secondary btn-sm">
               Search
+            </button>
+            <button
+              type="button"
+              onClick={handleSyncLinks}
+              disabled={syncing}
+              className="btn btn-primary btn-sm"
+            >
+              <RefreshCw size={13} /> {syncing ? 'Syncing...' : 'Sync Links'}
             </button>
           </form>
         </div>
