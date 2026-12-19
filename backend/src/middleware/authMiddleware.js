@@ -3,7 +3,9 @@ const User = require('../models/User');
 
 const protect = async (req, res, next) => {
   try {
-    const token = req.cookies?.token;
+    const authHeader = req.headers.authorization || '';
+    const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const token = req.cookies?.token || bearerToken;
 
     if (!token) {
       return res.status(401).json({
