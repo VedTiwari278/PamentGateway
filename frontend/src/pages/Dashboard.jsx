@@ -6,6 +6,7 @@ import { useToast } from '../context/ToastContext';
 import Card from '../components/common/Card';
 import Button from '../components/common/Button';
 import Badge from '../components/common/Badge';
+import SetupTourBox from '../components/common/SetupTourBox';
 
 export default function Dashboard() {
   const { user } = useAuth();
@@ -362,6 +363,7 @@ export default function Dashboard() {
           </div>
         )}
       </Card>
+      <SetupTourBox stats={stats} onCopyKey={copyPublicKey} copied={copied} />
     </div>
   );
 }
