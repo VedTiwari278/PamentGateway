@@ -3,6 +3,7 @@ import {
   RouterProvider,
   Outlet,
   Navigate,
+  redirect,
   useNavigation,
 } from 'react-router-dom';
 import api from './api/client';
@@ -38,6 +39,13 @@ function RootLayout() {
   );
 }
 
+const handleLoaderError = (err) => {
+  if (err?.response?.status === 401) {
+    return redirect('/login');
+  }
+  throw err;
+};
+
 const router = createBrowserRouter([
   {
     element: <RootLayout />,
@@ -68,11 +76,15 @@ const router = createBrowserRouter([
           </ProtectedRoute>
         ),
         loader: async () => {
-          const { data } = await api.get('/merchant/stats');
-          return {
-            stats: data.stats,
-            recentTransactions: data.recentTransactions || [],
-          };
+          try {
+            const { data } = await api.get('/merchant/stats');
+            return {
+              stats: data.stats,
+              recentTransactions: data.recentTransactions || [],
+            };
+          } catch (err) {
+            return handleLoaderError(err);
+          }
         },
       },
       {
@@ -83,8 +95,12 @@ const router = createBrowserRouter([
           </ProtectedRoute>
         ),
         loader: async () => {
-          const { data } = await api.get('/merchant/config');
-          return data.config;
+          try {
+            const { data } = await api.get('/merchant/config');
+            return data.config;
+          } catch (err) {
+            return handleLoaderError(err);
+          }
         },
       },
       {
@@ -95,17 +111,21 @@ const router = createBrowserRouter([
           </ProtectedRoute>
         ),
         loader: async ({ request }) => {
-          const url = new URL(request.url);
-          const status = url.searchParams.get('status') || 'ALL';
-          const search = url.searchParams.get('search') || '';
-          const page = Number(url.searchParams.get('page') || 1);
-          const { data } = await api.get('/merchant/transactions', {
-            params: { status, search, page, limit: 10 },
-          });
-          return {
-            transactions: data.transactions || [],
-            pagination: data.pagination || { total: 0, page: 1, limit: 10, totalPages: 1 },
-          };
+          try {
+            const url = new URL(request.url);
+            const status = url.searchParams.get('status') || 'ALL';
+            const search = url.searchParams.get('search') || '';
+            const page = Number(url.searchParams.get('page') || 1);
+            const { data } = await api.get('/merchant/transactions', {
+              params: { status, search, page, limit: 10 },
+            });
+            return {
+              transactions: data.transactions || [],
+              pagination: data.pagination || { total: 0, page: 1, limit: 10, totalPages: 1 },
+            };
+          } catch (err) {
+            return handleLoaderError(err);
+          }
         },
       },
       {
