@@ -1,0 +1,246 @@
+const MerchantConfig = require('../models/MerchantConfig');
+const Transaction = require('../models/Transaction');
+const { encrypt, generateApiKey } = require('../utils/crypto');
+const { getGatewayAdapter, SUPPORTED_PROVIDERS } = require('../services/gateways');
+
+const getConfiguredProviders = (config) => ({
+  razorpay: getGatewayAdapter('razorpay').isConfigured(config),
+  cashfree: getGatewayAdapter('cashfree').isConfigured(config),
+  stripe: getGatewayAdapter('stripe').isConfigured(config),
+});
+
+const formatConfigResponse = (config) => ({
+  activeProvider: config.activeProvider || 'razorpay',
+  configuredProviders: getConfiguredProviders(config),
+  razorpayKeyId: config.razorpayKeyId,
+  hasRazorpaySecret: Boolean(config.razorpayKeySecretEncrypted),
+  hasWebhookSecret: Boolean(config.webhookSecretEncrypted),
+  cashfreeAppId: config.cashfreeAppId,
+  cashfreeEnv: config.cashfreeEnv || 'SANDBOX',
+  hasCashfreeSecret: Boolean(config.cashfreeSecretKeyEncrypted),
+  hasCashfreeWebhookSecret: Boolean(config.cashfreeWebhookSecretEncrypted),
+  stripePublishableKey: config.stripePublishableKey,
+  hasStripeSecret: Boolean(config.stripeSecretKeyEncrypted),
+  hasStripeWebhookSecret: Boolean(config.stripeWebhookSecretEncrypted),
+  publicKey: config.publicKey,
+  secretKey: config.secretKey,
+  allowedDomains: config.allowedDomains,
+  businessName: config.businessName,
+  isConfigured: config.isConfigured,
+  updatedAt: config.updatedAt,
+});
+
+exports.getConfig = async (req, res) => {
+  try {
+    let config = await MerchantConfig.findOne({ user: req.user._id });
+
+    if (!config) {
+      config = await MerchantConfig.create({
+        user: req.user._id,
+        publicKey: generateApiKey('pk_live'),
+        secretKey: generateApiKey('sk_live'),
+        businessName: req.user.companyName,
+      });
+    }
+
+    res.json({
+      success: true,
+      config: formatConfigResponse(config),
+    });
+  } catch (error) {
+    console.error('Get config error:', error);
+    res.status(500).json({ success: false, message: 'Failed to load configuration.' });
+  }
+};
+
+exports.saveConfig = async (req, res) => {
+  try {
+    const {
+      activeProvider,
+      razorpayKeyId,
+      razorpayKeySecret,
+      webhookSecret,
+      cashfreeAppId,
+      cashfreeSecretKey,
+      cashfreeWebhookSecret,
+      cashfreeEnv,
+      stripePublishableKey,
+      stripeSecretKey,
+      stripeWebhookSecret,
+      allowedDomains,
+      businessName,
+    } = req.body;
+
+    const config = await MerchantConfig.findOne({ user: req.user._id });
+    if (!config) {
+      return res.status(404).json({ success: false, message: 'Config not found.' });
+    }
+
+    if (activeProvider && SUPPORTED_PROVIDERS.includes(activeProvider)) {
+      config.activeProvider = activeProvider;
+    }
+
+    if (razorpayKeyId !== undefined) config.razorpayKeyId = razorpayKeyId.trim();
+    if (razorpayKeySecret && razorpayKeySecret.trim()) {
+      config.razorpayKeySecretEncrypted = encrypt(razorpayKeySecret.trim());
+    }
+    if (webhookSecret && webhookSecret.trim()) {
+      config.webhookSecretEncrypted = encrypt(webhookSecret.trim());
+    }
+
+    if (cashfreeAppId !== undefined) config.cashfreeAppId = cashfreeAppId.trim();
+    if (cashfreeEnv && ['SANDBOX', 'PRODUCTION'].includes(cashfreeEnv)) {
+      config.cashfreeEnv = cashfreeEnv;
+    }
+    if (cashfreeSecretKey && cashfreeSecretKey.trim()) {
+      config.cashfreeSecretKeyEncrypted = encrypt(cashfreeSecretKey.trim());
+    }
+    if (cashfreeWebhookSecret && cashfreeWebhookSecret.trim()) {
+      config.cashfreeWebhookSecretEncrypted = encrypt(cashfreeWebhookSecret.trim());
+    }
+
+    if (stripePublishableKey !== undefined) {
+      config.stripePublishableKey = stripePublishableKey.trim();
+    }
+    if (stripeSecretKey && stripeSecretKey.trim()) {
+      config.stripeSecretKeyEncrypted = encrypt(stripeSecretKey.trim());
+    }
+    if (stripeWebhookSecret && stripeWebhookSecret.trim()) {
+      config.stripeWebhookSecretEncrypted = encrypt(stripeWebhookSecret.trim());
+    }
+
+    if (Array.isArray(allowedDomains)) {
+      config.allowedDomains = allowedDomains.map((d) => d.trim()).filter(Boolean);
+    }
+    if (businessName !== undefined) {
+      config.businessName = businessName.trim();
+    }
+
+    const activeAdapter = getGatewayAdapter(config.activeProvider || 'razorpay');
+    config.isConfigured = activeAdapter.isConfigured(config);
+
+    await config.save();
+
+    res.json({
+      success: true,
+      message: 'Payment gateway credentials saved securely.',
+      config: formatConfigResponse(config),
+    });
+  } catch (error) {
+    console.error('Save config error:', error);
+    res.status(500).json({ success: false, message: 'Failed to save credentials.' });
+  }
+};
+
+exports.regenerateKeys = async (req, res) => {
+  try {
+    const config = await MerchantConfig.findOne({ user: req.user._id });
+    if (!config) {
+      return res.status(404).json({ success: false, message: 'Config not found.' });
+    }
+
+    config.publicKey = generateApiKey('pk_live');
+    config.secretKey = generateApiKey('sk_live');
+    await config.save();
+
+    res.json({
+      success: true,
+      message: 'API keys regenerated.',
+      publicKey: config.publicKey,
+      secretKey: config.secretKey,
+    });
+  } catch (error) {
+    console.error('Regenerate keys error:', error);
+    res.status(500).json({ success: false, message: 'Failed to regenerate keys.' });
+  }
+};
+
+exports.getDashboardStats = async (req, res) => {
+  try {
+    const userId = req.user._id;
+
+    const [statsResult, recentTransactions, config] = await Promise.all([
+      Transaction.aggregate([
+        { $match: { user: userId } },
+        {
+          $group: {
+            _id: '$status',
+            count: { $sum: 1 },
+            totalAmount: { $sum: '$amount' },
+          },
+        },
+      ]),
+      Transaction.find({ user: userId }).sort({ createdAt: -1 }).limit(5).lean(),
+      MerchantConfig.findOne({ user: userId }).lean(),
+    ]);
+
+    let totalVolumePaise = 0;
+    let paidCount = 0;
+    let totalOrders = 0;
+    let failedCount = 0;
+
+    for (const item of statsResult) {
+      totalOrders += item.count;
+      if (item._id === 'PAID') {
+        paidCount = item.count;
+        totalVolumePaise = item.totalAmount;
+      } else if (item._id === 'FAILED') {
+        failedCount = item.count;
+      }
+    }
+
+    res.json({
+      success: true,
+      stats: {
+        totalVolumeInr: (totalVolumePaise / 100).toFixed(2),
+        paidCount,
+        totalOrders,
+        failedCount,
+        isConfigured: Boolean(config?.isConfigured),
+        activeProvider: config?.activeProvider || 'razorpay',
+        publicKey: config?.publicKey || '',
+      },
+      recentTransactions,
+    });
+  } catch (error) {
+    console.error('Dashboard stats error:', error);
+    res.status(500).json({ success: false, message: 'Failed to load dashboard stats.' });
+  }
+};
+
+exports.getTransactions = async (req, res) => {
+  try {
+    const { status, search, provider } = req.query;
+    const filter = { user: req.user._id };
+
+    if (status && status !== 'ALL') {
+      filter.status = status;
+    }
+
+    if (provider && provider !== 'ALL') {
+      filter.provider = provider;
+    }
+
+    if (search && search.trim()) {
+      const regex = new RegExp(search.trim(), 'i');
+      filter.$or = [
+        { providerOrderId: regex },
+        { providerPaymentId: regex },
+        { razorpayOrderId: regex },
+        { razorpayPaymentId: regex },
+        { receipt: regex },
+        { customerEmail: regex },
+      ];
+    }
+
+    const transactions = await Transaction.find(filter)
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .lean();
+
+    res.json({ success: true, transactions });
+  } catch (error) {
+    console.error('Get transactions error:', error);
+    res.status(500).json({ success: false, message: 'Failed to load transactions.' });
+  }
+};
