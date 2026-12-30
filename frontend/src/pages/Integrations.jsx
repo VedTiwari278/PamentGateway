@@ -158,7 +158,23 @@ export default function Integrations() {
   const apiOrigin = API_ORIGIN || window.location.origin.replace('5173', '5000');
   const sheetsApiBase = `${apiOrigin}/api/v1/sheets`;
 
-  const registerSnippet = `// 1. Create / register an event tab (run once per event from your CRM)
+  const statusSnippet = `// 1. Check connection status for your end-user in any software
+const res = await fetch(
+  "${sheetsApiBase}/status?externalUserId=" + user.id,
+  { headers: { "x-public-key": "pk_live_your_public_key" } }
+);
+const { isConnected, email, eventSheets } = await res.json();`;
+
+  const connectSnippet = `// 2. "Connect Google Sheet" button (each user connects their own Gmail)
+const returnUrl = encodeURIComponent(window.location.origin + window.location.pathname);
+const res = await fetch(
+  "${sheetsApiBase}/connect-url?externalUserId=" + user.id + "&returnUrl=" + returnUrl,
+  { headers: { "x-public-key": "pk_live_your_public_key" } }
+);
+const { url } = await res.json();
+window.location.href = url; // Redirects back with ?google=connected&externalUserId=...`;
+
+  const registerSnippet = `// 3. Create / register a dynamic event tab (run once per event per user)
 await fetch("${sheetsApiBase}/events", {
   method: "POST",
   headers: {
@@ -166,13 +182,14 @@ await fetch("${sheetsApiBase}/events", {
     "x-public-key": "pk_live_your_public_key"
   },
   body: JSON.stringify({
+    externalUserId: user.id,
     eventKey: "job_sheet",
     tabName: "JobSheets",
     headers: ["Date", "Job ID", "Customer", "Device", "Issue", "Status"]
   })
 });`;
 
-  const syncSnippet = `// 2. Auto-sync a row whenever an event happens in ANY software
+  const syncSnippet = `// 4. Auto-sync a row whenever an event happens in ANY software
 await fetch("${sheetsApiBase}/sync", {
   method: "POST",
   headers: {
@@ -180,6 +197,7 @@ await fetch("${sheetsApiBase}/sync", {
     "x-public-key": "pk_live_your_public_key"
   },
   body: JSON.stringify({
+    externalUserId: user.id,
     event: "job_sheet",
     data: {
       "Date": "30/12/2026",
@@ -192,8 +210,8 @@ await fetch("${sheetsApiBase}/sync", {
   })
 });`;
 
-  const rowsSnippet = `// 3. Read live rows from that event tab inside your software
-const res = await fetch("${sheetsApiBase}/job_sheet/rows", {
+  const rowsSnippet = `// 5. Read live rows from that user's event tab inside your software
+const res = await fetch("${sheetsApiBase}/job_sheet/rows?externalUserId=" + user.id, {
   headers: { "x-public-key": "pk_live_your_public_key" }
 });
 const { rows } = await res.json();`;
@@ -378,9 +396,11 @@ const { rows } = await res.json();`;
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <CodeBlock title="1. Register Event Tab (POST /api/v1/sheets/events)" language="javascript" code={registerSnippet} />
-          <CodeBlock title="2. Auto-Sync Event Row (POST /api/v1/sheets/sync)" language="javascript" code={syncSnippet} />
-          <CodeBlock title="3. Read Live Rows (GET /api/v1/sheets/:event/rows)" language="javascript" code={rowsSnippet} />
+          <CodeBlock title="1. Check User Connection Status (GET /api/v1/sheets/status)" language="javascript" code={statusSnippet} />
+          <CodeBlock title="2. Connect User's Own Google Sheet (GET /api/v1/sheets/connect-url)" language="javascript" code={connectSnippet} />
+          <CodeBlock title="3. Register Dynamic Event Tab (POST /api/v1/sheets/events)" language="javascript" code={registerSnippet} />
+          <CodeBlock title="4. Auto-Sync Event Row (POST /api/v1/sheets/sync)" language="javascript" code={syncSnippet} />
+          <CodeBlock title="5. Read Live Rows (GET /api/v1/sheets/:event/rows)" language="javascript" code={rowsSnippet} />
         </div>
       </Card>
 
