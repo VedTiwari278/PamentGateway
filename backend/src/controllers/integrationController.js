@@ -101,30 +101,52 @@ exports.getGoogleAuthUrl = async (req, res) => {
   }
 };
 
+let staleIndexChecked = false;
+const ensureIndexesUpdated = async () => {
+  if (staleIndexChecked) return;
+  staleIndexChecked = true;
+  try {
+    const indexes = await GoogleSheetIntegration.collection.indexes();
+    const oldUserIndex = indexes.find((idx) => idx.name === 'user_1' && idx.unique);
+    if (oldUserIndex) {
+      await GoogleSheetIntegration.collection.dropIndex('user_1');
+      console.log('[GoogleSheets] Dropped stale unique index user_1');
+    }
+  } catch (err) {
+    console.warn('[GoogleSheets] Index check note:', err.message);
+  }
+};
+
 exports.handleGoogleCallback = async (req, res) => {
   const clientBase = getClientBaseUrl();
+  let redirectFn = (status, reason = '') =>
+    reason
+      ? `${clientBase}/integrations?google=${status}&reason=${encodeURIComponent(reason)}`
+      : `${clientBase}/integrations?google=${status}`;
+
   try {
+    await ensureIndexesUpdated();
     const { code, state, error: oauthError } = req.query;
 
     if (oauthError) {
-      return res.redirect(`${clientBase}/integrations?google=error&reason=${encodeURIComponent(oauthError)}`);
+      return res.redirect(redirectFn('error', oauthError));
     }
 
     if (!code || !state) {
-      return res.redirect(`${clientBase}/integrations?google=error&reason=missing_code_or_state`);
+      return res.redirect(redirectFn('error', 'missing_code_or_state'));
     }
 
     let decoded;
     try {
       decoded = jwt.verify(String(state), process.env.JWT_SECRET);
     } catch {
-      return res.redirect(`${clientBase}/integrations?google=error&reason=invalid_state`);
+      return res.redirect(redirectFn('error', 'invalid_state'));
     }
 
     const userId = decoded?.userId;
     const externalUserId = String(decoded?.externalUserId || 'default').trim() || 'default';
     const returnUrl = String(decoded?.returnUrl || '').trim();
-    const buildRedirect = (status, reason = '') => {
+    redirectFn = (status, reason = '') => {
       if (returnUrl && /^https?:\/\//i.test(returnUrl)) {
         const sep = returnUrl.includes('?') ? '&' : '?';
         const base = `${returnUrl}${sep}google=${status}&externalUserId=${encodeURIComponent(
@@ -138,7 +160,7 @@ exports.handleGoogleCallback = async (req, res) => {
     };
 
     if (!userId) {
-      return res.redirect(buildRedirect('error', 'invalid_user'));
+      return res.redirect(redirectFn('error', 'invalid_user'));
     }
 
     const { clientId, clientSecret, redirectUri } = getGoogleOAuthConfig();
@@ -192,10 +214,10 @@ exports.handleGoogleCallback = async (req, res) => {
       new: true,
     });
 
-    return res.redirect(buildRedirect('connected'));
+    return res.redirect(redirectFn('connected'));
   } catch (error) {
     console.error('Google OAuth callback error:', error);
-    return res.redirect(`${clientBase}/integrations?google=error&reason=server_error`);
+    return res.redirect(redirectFn('error', error.message || 'server_error'));
   }
 };
 
