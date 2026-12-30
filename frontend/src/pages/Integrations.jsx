@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLoaderData, useSearchParams, useRevalidator } from 'react-router-dom';
 import { FileSpreadsheet, CheckCircle2, ExternalLink, Unplug, Mail } from 'lucide-react';
 import api from '../api/client';
@@ -14,6 +14,7 @@ export default function Integrations() {
 
   const [connecting, setConnecting] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
+  const handledOAuthRef = useRef(false);
 
   const googleSheets = initialData?.googleSheets || {
     isConnected: false,
@@ -23,15 +24,17 @@ export default function Integrations() {
   };
 
   useEffect(() => {
+    if (handledOAuthRef.current) return;
     const googleStatus = searchParams.get('google');
     if (googleStatus === 'connected') {
+      handledOAuthRef.current = true;
       toast.success('Google Sheets connected successfully!');
       const next = new URLSearchParams(searchParams);
       next.delete('google');
       next.delete('reason');
       setSearchParams(next, { replace: true });
-      revalidator.revalidate();
     } else if (googleStatus === 'error') {
+      handledOAuthRef.current = true;
       const reason = searchParams.get('reason') || 'OAuth failed';
       toast.error(`Google connection failed: ${reason}`);
       const next = new URLSearchParams(searchParams);
@@ -39,7 +42,8 @@ export default function Integrations() {
       next.delete('reason');
       setSearchParams(next, { replace: true });
     }
-  }, [searchParams, setSearchParams, revalidator, toast]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
 
   const handleConnectGoogle = async () => {
     setConnecting(true);
