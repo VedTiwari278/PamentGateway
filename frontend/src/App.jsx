@@ -138,6 +138,12 @@ const router = createBrowserRouter([
             const { data } = await api.get('/integrations');
             return data;
           } catch (err) {
+            if (err?.response?.status === 404) {
+              return {
+                success: false,
+                googleSheets: { isConnected: false, email: '', spreadsheetId: '', spreadsheetName: '' },
+              };
+            }
             return handleLoaderError(err);
           }
         },
