@@ -159,11 +159,46 @@ const syncTransactionToSheet = async (userId, tx) => {
   }
 };
 
+const readSheetRows = async (integration, range = 'A1:I500') => {
+  if (!integration?.isConnected || !integration?.spreadsheetId) {
+    const err = new Error('No Google Sheet linked.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const accessToken = await getGoogleAccessToken(integration);
+  if (!accessToken) {
+    const err = new Error('Google access token missing or expired. Please reconnect Google.');
+    err.statusCode = 401;
+    throw err;
+  }
+
+  const res = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+      integration.spreadsheetId
+    )}/values/${encodeURIComponent(range)}`,
+    {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+
+  const data = await res.json();
+  if (!res.ok) {
+    const err = new Error(data?.error?.message || 'Failed to read Google Sheet.');
+    err.statusCode = res.status || 500;
+    throw err;
+  }
+
+  return Array.isArray(data.values) ? data.values : [];
+};
+
 module.exports = {
   SHEET_HEADERS,
   getGoogleAccessToken,
   formatTransactionRow,
   createFluxPaySpreadsheet,
   appendRowsToSheet,
+  readSheetRows,
   syncTransactionToSheet,
 };

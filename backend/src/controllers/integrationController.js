@@ -7,6 +7,7 @@ const {
   createFluxPaySpreadsheet,
   formatTransactionRow,
   appendRowsToSheet,
+  readSheetRows,
 } = require('../services/googleSheetsService');
 
 const GOOGLE_SCOPES = [
@@ -283,5 +284,31 @@ exports.exportTransactionsToSheet = async (req, res) => {
   } catch (error) {
     console.error('Export to Google Sheet error:', error);
     res.status(500).json({ success: false, message: 'Export failed.' });
+  }
+};
+
+exports.getSheetData = async (req, res) => {
+  try {
+    const integration = await GoogleSheetIntegration.findOne({ user: req.user._id });
+    if (!integration?.isConnected || !integration?.spreadsheetId) {
+      return res.status(400).json({
+        success: false,
+        message: 'Connect Google and create/link a sheet first.',
+      });
+    }
+
+    const rows = await readSheetRows(integration);
+    res.json({
+      success: true,
+      spreadsheetId: integration.spreadsheetId,
+      spreadsheetName: integration.spreadsheetName || 'FluxPay Payments',
+      rows,
+    });
+  } catch (error) {
+    console.error('Read Google Sheet error:', error);
+    res.status(error?.statusCode || 500).json({
+      success: false,
+      message: error.message || 'Failed to load sheet data.',
+    });
   }
 };

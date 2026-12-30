@@ -9,6 +9,8 @@ import {
   Plus,
   Link2,
   UploadCloud,
+  RefreshCw,
+  X,
 } from 'lucide-react';
 import api from '../api/client';
 import { useToast } from '../context/ToastContext';
@@ -27,6 +29,9 @@ export default function Integrations() {
   const [linkingSheet, setLinkingSheet] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [sheetUrlInput, setSheetUrlInput] = useState('');
+  const [viewerOpen, setViewerOpen] = useState(false);
+  const [loadingSheet, setLoadingSheet] = useState(false);
+  const [sheetRows, setSheetRows] = useState([]);
   const handledOAuthRef = useRef(false);
 
   const googleSheets = initialData?.googleSheets || {
@@ -129,6 +134,19 @@ export default function Integrations() {
       toast.error(err.response?.data?.message || 'Export failed.');
     } finally {
       setExporting(false);
+    }
+  };
+
+  const handleOpenInApp = async () => {
+    setViewerOpen(true);
+    setLoadingSheet(true);
+    try {
+      const { data } = await api.get('/integrations/google/sheet-data');
+      setSheetRows(Array.isArray(data.rows) ? data.rows : []);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to load Google Sheet data.');
+    } finally {
+      setLoadingSheet(false);
     }
   };
 
@@ -243,11 +261,9 @@ export default function Integrations() {
                     {' '}• Auto-sync active
                   </div>
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                    <a href={spreadsheetUrl} target="_blank" rel="noreferrer">
-                      <Button variant="secondary" size="sm">
-                        <ExternalLink size={14} /> Open Sheet
-                      </Button>
-                    </a>
+                    <Button variant="secondary" size="sm" onClick={handleOpenInApp}>
+                      <FileSpreadsheet size={14} /> Open Sheet
+                    </Button>
                     <Button variant="primary" size="sm" loading={exporting} onClick={handleExport}>
                       <UploadCloud size={14} /> Sync Past Transactions
                     </Button>
@@ -302,6 +318,118 @@ export default function Integrations() {
           </div>
         </Card>
       </div>
+
+      {viewerOpen && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0, 0, 0, 0.65)',
+            backdropFilter: 'blur(6px)',
+            WebkitBackdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+            zIndex: 110,
+          }}
+        >
+          <Card
+            style={{
+              width: '100%',
+              maxWidth: '1040px',
+              maxHeight: '85vh',
+              display: 'flex',
+              flexDirection: 'column',
+              padding: '20px',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '10px',
+                marginBottom: '14px',
+              }}
+            >
+              <div>
+                <h2 style={{ fontSize: '18px', fontWeight: 700 }}>
+                  {googleSheets.spreadsheetName || 'FluxPay Payments'}
+                </h2>
+                <p style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                  Live in-app Google Sheet viewer • {Math.max(0, sheetRows.length - 1)} row(s)
+                </p>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                <Button variant="secondary" size="sm" loading={loadingSheet} onClick={handleOpenInApp}>
+                  <RefreshCw size={14} /> Refresh
+                </Button>
+                {spreadsheetUrl && (
+                  <a href={spreadsheetUrl} target="_blank" rel="noreferrer">
+                    <Button variant="secondary" size="sm">
+                      <ExternalLink size={14} /> Google Sheets
+                    </Button>
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setViewerOpen(false)}
+                  aria-label="Close sheet viewer"
+                  style={{
+                    background: 'var(--btn-sec-bg)',
+                    border: 'none',
+                    borderRadius: '50%',
+                    width: '32px',
+                    height: '32px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: 'var(--text-primary)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            </div>
+
+            <div className="apple-table-wrap" style={{ overflowY: 'auto', flex: 1 }}>
+              {loadingSheet ? (
+                <div style={{ textAlign: 'center', padding: '48px', color: 'var(--text-secondary)' }}>
+                  Loading sheet rows...
+                </div>
+              ) : sheetRows.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '48px', color: 'var(--text-secondary)' }}>
+                  This sheet is empty. Click &ldquo;Sync Past Transactions&rdquo; to populate it.
+                </div>
+              ) : (
+                <table className="apple-table">
+                  <thead>
+                    <tr>
+                      {sheetRows[0].map((header, idx) => (
+                        <th key={idx}>{header}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sheetRows.slice(1).map((row, rIdx) => (
+                      <tr key={rIdx}>
+                        {sheetRows[0].map((_, cIdx) => (
+                          <td key={cIdx} className={cIdx === 2 || cIdx === 3 ? 'mono' : undefined}>
+                            {row[cIdx] ?? '—'}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </Card>
+        </div>
+      )}
     </div>
   );
 }
