@@ -44,6 +44,16 @@ const googleSheetIntegrationSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    eventSheets: [
+      {
+        eventKey: { type: String, required: true, trim: true, lowercase: true },
+        tabName: { type: String, required: true, trim: true },
+        spreadsheetId: { type: String, trim: true, default: '' },
+        headers: { type: [String], default: [] },
+        autoSync: { type: Boolean, default: true },
+        createdAt: { type: Date, default: Date.now },
+      },
+    ],
   },
   { timestamps: true }
 );

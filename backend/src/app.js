@@ -8,6 +8,7 @@ const authRoutes = require('./routes/authRoutes');
 const merchantRoutes = require('./routes/merchantRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
 const integrationRoutes = require('./routes/integrationRoutes');
+const sheetApiRoutes = require('./routes/sheetApiRoutes');
 
 const app = express();
 const isProd = process.env.NODE_ENV === 'production';
@@ -70,6 +71,7 @@ app.get('/health', (req, res) => {
 app.use('/api/auth', dashboardCors, authRoutes);
 app.use('/api/merchant', dashboardCors, merchantRoutes);
 app.use('/api/integrations', dashboardCors, integrationRoutes);
+app.use('/api/v1/sheets', gatewayCors, sheetApiRoutes);
 app.use('/api/v1', gatewayCors, paymentRoutes);
 
 app.use((err, req, res, next) => {

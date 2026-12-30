@@ -1,7 +1,7 @@
 const MerchantConfig = require('../models/MerchantConfig');
 const { getGatewayAdapter, SUPPORTED_PROVIDERS } = require('../services/gateways');
 
-const authenticateGateway = (requireSecretKey = false) => {
+const authenticateGateway = (requireSecretKey = false, requireGatewayConfigured = true) => {
   return async (req, res, next) => {
     try {
       const publicKey = req.headers['x-public-key'];
@@ -29,6 +29,11 @@ const authenticateGateway = (requireSecretKey = false) => {
           success: false,
           message: 'Invalid API key.',
         });
+      }
+
+      if (!requireGatewayConfigured) {
+        req.merchantConfig = config;
+        return next();
       }
 
       const requestedProvider =

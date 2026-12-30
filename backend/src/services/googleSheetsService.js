@@ -193,6 +193,165 @@ const readSheetRows = async (integration, range = 'A1:I500') => {
   return Array.isArray(data.values) ? data.values : [];
 };
 
+const ensureEventTab = async (integration, { eventKey, tabName, headers = [] }) => {
+  if (!integration?.isConnected) {
+    const err = new Error('Google account is not connected.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const cleanKey = String(eventKey || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, '_');
+  const cleanTab = String(tabName || eventKey || '').trim();
+  const cleanHeaders = Array.isArray(headers)
+    ? headers.map((h) => String(h).trim()).filter(Boolean)
+    : [];
+
+  if (!cleanKey || !cleanTab) {
+    const err = new Error('eventKey and tabName are required.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (!integration.spreadsheetId) {
+    await createFluxPaySpreadsheet(integration, 'FluxPay Sync Hub');
+  }
+
+  const accessToken = await getGoogleAccessToken(integration);
+  if (!accessToken) {
+    const err = new Error('Google access token expired. Please reconnect Google.');
+    err.statusCode = 401;
+    throw err;
+  }
+
+  // Create new tab (ignore if already exists)
+  const addRes = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+      integration.spreadsheetId
+    )}:batchUpdate`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        requests: [{ addSheet: { properties: { title: cleanTab } } }],
+      }),
+    }
+  );
+
+  if (!addRes.ok) {
+    const addErr = await addRes.json().catch(() => ({}));
+    const msg = addErr?.error?.message || '';
+    if (!msg.toLowerCase().includes('already exists')) {
+      console.warn('[GoogleSheets] addSheet warning:', msg);
+    }
+  }
+
+  if (cleanHeaders.length > 0) {
+    await fetch(
+      `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+        integration.spreadsheetId
+      )}/values/${encodeURIComponent(`'${cleanTab}'!A1`)}?valueInputOption=USER_ENTERED`,
+      {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ values: [cleanHeaders] }),
+      }
+    );
+  }
+
+  const existingIndex = (integration.eventSheets || []).findIndex((e) => e.eventKey === cleanKey);
+  const entry = {
+    eventKey: cleanKey,
+    tabName: cleanTab,
+    spreadsheetId: integration.spreadsheetId,
+    headers: cleanHeaders,
+    autoSync: true,
+  };
+
+  if (existingIndex >= 0) {
+    integration.eventSheets[existingIndex] = {
+      ...integration.eventSheets[existingIndex].toObject(),
+      ...entry,
+    };
+  } else {
+    integration.eventSheets.push(entry);
+  }
+  await integration.save();
+
+  return entry;
+};
+
+const appendEventRow = async (integration, eventKey, row, dataObj) => {
+  const cleanKey = String(eventKey || '').trim().toLowerCase();
+  const eventSheet = (integration.eventSheets || []).find((e) => e.eventKey === cleanKey);
+
+  if (!eventSheet) {
+    const err = new Error(`Event sheet "${cleanKey}" is not registered yet.`);
+    err.statusCode = 404;
+    throw err;
+  }
+
+  if (!eventSheet.autoSync) {
+    return { synced: false, message: `Auto-sync is paused for "${cleanKey}".` };
+  }
+
+  let valuesRow = [];
+  if (Array.isArray(row)) {
+    valuesRow = row;
+  } else if (dataObj && typeof dataObj === 'object') {
+    if (eventSheet.headers && eventSheet.headers.length > 0) {
+      valuesRow = eventSheet.headers.map((h) => dataObj[h] ?? '');
+    } else {
+      valuesRow = Object.values(dataObj);
+    }
+  } else {
+    const err = new Error('Provide either "row" array or "data" object.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const accessToken = await getGoogleAccessToken(integration);
+  if (!accessToken) {
+    const err = new Error('Google access token expired. Please reconnect Google.');
+    err.statusCode = 401;
+    throw err;
+  }
+
+  const targetSpreadsheetId = eventSheet.spreadsheetId || integration.spreadsheetId;
+  const targetRange = `'${eventSheet.tabName}'!A1`;
+
+  const res = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+      targetSpreadsheetId
+    )}/values/${encodeURIComponent(targetRange)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ values: [valuesRow] }),
+    }
+  );
+
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    const err = new Error(errBody?.error?.message || 'Failed to append row to Google Sheet.');
+    err.statusCode = res.status || 500;
+    throw err;
+  }
+
+  return { synced: true, tabName: eventSheet.tabName, eventKey: cleanKey };
+};
+
 module.exports = {
   SHEET_HEADERS,
   getGoogleAccessToken,
@@ -200,5 +359,7 @@ module.exports = {
   createFluxPaySpreadsheet,
   appendRowsToSheet,
   readSheetRows,
+  ensureEventTab,
+  appendEventRow,
   syncTransactionToSheet,
 };

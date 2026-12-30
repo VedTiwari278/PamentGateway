@@ -12,10 +12,11 @@ import {
   RefreshCw,
   X,
 } from 'lucide-react';
-import api from '../api/client';
+import api, { API_ORIGIN } from '../api/client';
 import { useToast } from '../context/ToastContext';
 import Card from '../components/common/Card';
 import Button from '../components/common/Button';
+import CodeBlock from '../components/common/CodeBlock';
 
 export default function Integrations() {
   const initialData = useLoaderData();
@@ -153,6 +154,49 @@ export default function Integrations() {
   const spreadsheetUrl = googleSheets.spreadsheetId
     ? `https://docs.google.com/spreadsheets/d/${googleSheets.spreadsheetId}`
     : '';
+
+  const apiOrigin = API_ORIGIN || window.location.origin.replace('5173', '5000');
+  const sheetsApiBase = `${apiOrigin}/api/v1/sheets`;
+
+  const registerSnippet = `// 1. Create / register an event tab (run once per event from your CRM)
+await fetch("${sheetsApiBase}/events", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    "x-public-key": "pk_live_your_public_key"
+  },
+  body: JSON.stringify({
+    eventKey: "job_sheet",
+    tabName: "JobSheets",
+    headers: ["Date", "Job ID", "Customer", "Device", "Issue", "Status"]
+  })
+});`;
+
+  const syncSnippet = `// 2. Auto-sync a row whenever an event happens in ANY software
+await fetch("${sheetsApiBase}/sync", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    "x-public-key": "pk_live_your_public_key"
+  },
+  body: JSON.stringify({
+    event: "job_sheet",
+    data: {
+      "Date": "30/12/2026",
+      "Job ID": "JOB-101",
+      "Customer": "Rahul Sharma",
+      "Device": "iPhone 13",
+      "Issue": "Screen Replacement",
+      "Status": "Pending"
+    }
+  })
+});`;
+
+  const rowsSnippet = `// 3. Read live rows from that event tab inside your software
+const res = await fetch("${sheetsApiBase}/job_sheet/rows", {
+  headers: { "x-public-key": "pk_live_your_public_key" }
+});
+const { rows } = await res.json();`;
 
   return (
     <div className="container" style={{ padding: '36px 32px 64px' }}>
@@ -318,6 +362,27 @@ export default function Integrations() {
           </div>
         </Card>
       </div>
+
+      <Card style={{ marginTop: '22px' }}>
+        <div style={{ marginBottom: '14px' }}>
+          <p style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--accent-blue)', letterSpacing: '0.06em' }}>
+            UNIVERSAL SHEETS SYNC API
+          </p>
+          <h2 style={{ fontSize: '18px', fontWeight: 600, marginTop: '2px' }}>
+            Integrate Google Sheets into any CRM or Software
+          </h2>
+          <p style={{ fontSize: '13.5px', color: 'var(--text-secondary)', marginTop: '4px' }}>
+            Once connected above, call these APIs from any project (Job Sheets, Sales, Billing, Inventory) using your{' '}
+            <span className="mono">x-public-key</span>.
+          </p>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          <CodeBlock title="1. Register Event Tab (POST /api/v1/sheets/events)" language="javascript" code={registerSnippet} />
+          <CodeBlock title="2. Auto-Sync Event Row (POST /api/v1/sheets/sync)" language="javascript" code={syncSnippet} />
+          <CodeBlock title="3. Read Live Rows (GET /api/v1/sheets/:event/rows)" language="javascript" code={rowsSnippet} />
+        </div>
+      </Card>
 
       {viewerOpen && (
         <div
