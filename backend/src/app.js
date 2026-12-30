@@ -47,7 +47,7 @@ const dashboardCors = cors({
 // Public gateway APIs allow any origin (protected via x-public-key / allowedDomains)
 const gatewayCors = cors({
   origin: '*',
-  methods: ['POST', 'GET', 'OPTIONS'],
+  methods: ['POST', 'GET', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: [
     'Content-Type',
     'x-public-key',
