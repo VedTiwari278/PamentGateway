@@ -1,6 +1,13 @@
 const jwt = require('jsonwebtoken');
 const GoogleSheetIntegration = require('../models/GoogleSheetIntegration');
+const Transaction = require('../models/Transaction');
 const { encrypt } = require('../utils/crypto');
+const {
+  SHEET_HEADERS,
+  createFluxPaySpreadsheet,
+  formatTransactionRow,
+  appendRowsToSheet,
+} = require('../services/googleSheetsService');
 
 const GOOGLE_SCOPES = [
   'openid',
@@ -177,5 +184,104 @@ exports.disconnectGoogle = async (req, res) => {
   } catch (error) {
     console.error('Disconnect Google error:', error);
     res.status(500).json({ success: false, message: 'Failed to disconnect Google Sheets.' });
+  }
+};
+
+exports.createSheet = async (req, res) => {
+  try {
+    const integration = await GoogleSheetIntegration.findOne({ user: req.user._id });
+    if (!integration?.isConnected) {
+      return res.status(400).json({ success: false, message: 'Connect Google account first.' });
+    }
+
+    const title = (req.body?.title || 'FluxPay Payments').trim();
+    const result = await createFluxPaySpreadsheet(integration, title);
+
+    res.status(201).json({
+      success: true,
+      message: 'Google Sheet created and linked!',
+      ...result,
+    });
+  } catch (error) {
+    console.error('Create Google Sheet error:', error);
+    res.status(error?.statusCode || 500).json({
+      success: false,
+      message: error.message || 'Failed to create Google Sheet.',
+    });
+  }
+};
+
+const extractSpreadsheetId = (input = '') => {
+  const trimmed = String(input).trim();
+  const match = trimmed.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+  return match ? match[1] : trimmed;
+};
+
+exports.linkSheet = async (req, res) => {
+  try {
+    const integration = await GoogleSheetIntegration.findOne({ user: req.user._id });
+    if (!integration?.isConnected) {
+      return res.status(400).json({ success: false, message: 'Connect Google account first.' });
+    }
+
+    const spreadsheetId = extractSpreadsheetId(req.body?.spreadsheetId || req.body?.sheetUrl);
+    if (!spreadsheetId) {
+      return res.status(400).json({ success: false, message: 'Spreadsheet ID or URL is required.' });
+    }
+
+    integration.spreadsheetId = spreadsheetId;
+    integration.spreadsheetName = (req.body?.spreadsheetName || 'Linked Google Sheet').trim();
+    await integration.save();
+
+    res.json({
+      success: true,
+      message: 'Google Sheet linked successfully!',
+      spreadsheetId: integration.spreadsheetId,
+      spreadsheetName: integration.spreadsheetName,
+      spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${integration.spreadsheetId}`,
+    });
+  } catch (error) {
+    console.error('Link Google Sheet error:', error);
+    res.status(500).json({ success: false, message: 'Failed to link Google Sheet.' });
+  }
+};
+
+exports.exportTransactionsToSheet = async (req, res) => {
+  try {
+    const integration = await GoogleSheetIntegration.findOne({ user: req.user._id });
+    if (!integration?.isConnected || !integration?.spreadsheetId) {
+      return res.status(400).json({
+        success: false,
+        message: 'Connect Google and create/link a sheet first.',
+      });
+    }
+
+    const transactions = await Transaction.find({ user: req.user._id })
+      .sort({ createdAt: -1 })
+      .limit(500)
+      .lean();
+
+    if (transactions.length === 0) {
+      return res.json({ success: true, exported: 0, message: 'No transactions to export.' });
+    }
+
+    const rows = [SHEET_HEADERS, ...transactions.map(formatTransactionRow)];
+    const ok = await appendRowsToSheet(integration, rows);
+
+    if (!ok) {
+      return res.status(500).json({
+        success: false,
+        message: 'Failed to write rows to Google Sheet. Check sheet permissions.',
+      });
+    }
+
+    res.json({
+      success: true,
+      exported: transactions.length,
+      message: `Exported ${transactions.length} transactions to Google Sheet!`,
+    });
+  } catch (error) {
+    console.error('Export to Google Sheet error:', error);
+    res.status(500).json({ success: false, message: 'Export failed.' });
   }
 };

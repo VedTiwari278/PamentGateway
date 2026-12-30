@@ -5,6 +5,9 @@ const {
   getGoogleAuthUrl,
   handleGoogleCallback,
   disconnectGoogle,
+  createSheet,
+  linkSheet,
+  exportTransactionsToSheet,
 } = require('../controllers/integrationController');
 const { protect } = require('../middleware/authMiddleware');
 
@@ -15,6 +18,9 @@ router.use(protect);
 
 router.get('/', getIntegrations);
 router.get('/google/auth-url', getGoogleAuthUrl);
+router.post('/google/create-sheet', createSheet);
+router.post('/google/link-sheet', linkSheet);
+router.post('/google/export', exportTransactionsToSheet);
 router.delete('/google', disconnectGoogle);
 
 module.exports = router;

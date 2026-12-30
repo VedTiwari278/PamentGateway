@@ -2,6 +2,7 @@ const MerchantConfig = require('../models/MerchantConfig');
 const Transaction = require('../models/Transaction');
 const { getGatewayAdapter } = require('../services/gateways');
 const { deleteCache } = require('../config/redis');
+const { syncTransactionToSheet } = require('../services/googleSheetsService');
 
 exports.createOrder = async (req, res) => {
   try {
@@ -111,6 +112,7 @@ exports.verifyPayment = async (req, res) => {
       tx.status = result.status;
       await tx.save();
       await deleteCache(`merchant:${req.merchantConfig.user}:stats`);
+      syncTransactionToSheet(req.merchantConfig.user, tx).catch(() => {});
     }
 
     if (!result.verified) {

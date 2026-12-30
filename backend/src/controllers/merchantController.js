@@ -3,6 +3,7 @@ const Transaction = require('../models/Transaction');
 const { encrypt, generateApiKey } = require('../utils/crypto');
 const { getGatewayAdapter, SUPPORTED_PROVIDERS } = require('../services/gateways');
 const { getCache, setCache, deleteCache, deleteCacheByPattern } = require('../config/redis');
+const { syncTransactionToSheet } = require('../services/googleSheetsService');
 
 const getConfiguredProviders = (config) => ({
   razorpay: getGatewayAdapter('razorpay').isConfigured(config),
@@ -420,6 +421,7 @@ exports.syncPaymentLinks = async (req, res) => {
             if (provider === 'razorpay') tx.razorpayPaymentId = result.paymentId;
           }
           await tx.save();
+          syncTransactionToSheet(req.user._id, tx).catch(() => {});
           updatedCount += 1;
         }
       } catch (err) {

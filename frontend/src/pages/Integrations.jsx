@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLoaderData, useSearchParams, useRevalidator } from 'react-router-dom';
-import { FileSpreadsheet, CheckCircle2, ExternalLink, Unplug, Mail } from 'lucide-react';
+import {
+  FileSpreadsheet,
+  CheckCircle2,
+  ExternalLink,
+  Unplug,
+  Mail,
+  Plus,
+  Link2,
+  UploadCloud,
+} from 'lucide-react';
 import api from '../api/client';
 import { useToast } from '../context/ToastContext';
 import Card from '../components/common/Card';
@@ -14,6 +23,10 @@ export default function Integrations() {
 
   const [connecting, setConnecting] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
+  const [creatingSheet, setCreatingSheet] = useState(false);
+  const [linkingSheet, setLinkingSheet] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [sheetUrlInput, setSheetUrlInput] = useState('');
   const handledOAuthRef = useRef(false);
 
   const googleSheets = initialData?.googleSheets || {
@@ -74,6 +87,55 @@ export default function Integrations() {
     }
   };
 
+  const handleCreateSheet = async () => {
+    setCreatingSheet(true);
+    try {
+      const { data } = await api.post('/integrations/google/create-sheet', {
+        title: 'FluxPay Payments',
+      });
+      toast.success(data.message || 'Google Sheet created!');
+      revalidator.revalidate();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to create Google Sheet.');
+    } finally {
+      setCreatingSheet(false);
+    }
+  };
+
+  const handleLinkSheet = async (e) => {
+    e.preventDefault();
+    if (!sheetUrlInput.trim()) return;
+    setLinkingSheet(true);
+    try {
+      const { data } = await api.post('/integrations/google/link-sheet', {
+        sheetUrl: sheetUrlInput.trim(),
+      });
+      toast.success(data.message || 'Google Sheet linked!');
+      setSheetUrlInput('');
+      revalidator.revalidate();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to link Google Sheet.');
+    } finally {
+      setLinkingSheet(false);
+    }
+  };
+
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const { data } = await api.post('/integrations/google/export');
+      toast.success(data.message || 'Transactions exported!');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Export failed.');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const spreadsheetUrl = googleSheets.spreadsheetId
+    ? `https://docs.google.com/spreadsheets/d/${googleSheets.spreadsheetId}`
+    : '';
+
   return (
     <div className="container" style={{ padding: '36px 32px 64px' }}>
       <div style={{ marginBottom: '24px' }}>
@@ -91,7 +153,7 @@ export default function Integrations() {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
           gap: '18px',
         }}
       >
@@ -116,7 +178,7 @@ export default function Integrations() {
               <div>
                 <h2 style={{ fontSize: '17px', fontWeight: 600 }}>Google Sheets</h2>
                 <p style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>
-                  Connect your Google account via OAuth
+                  Auto-sync payments to your spreadsheet
                 </p>
               </div>
             </div>
@@ -139,20 +201,20 @@ export default function Integrations() {
           </div>
 
           <p style={{ fontSize: '13.5px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-            Link your Google Sheet with your email account so FluxPay can securely sync your payment
-            records directly into your spreadsheet.
+            Link your Google Sheet with your email account so FluxPay can automatically append
+            every verified payment record into your spreadsheet.
           </p>
 
-          {googleSheets.isConnected ? (
+          {googleSheets.isConnected && (
             <div
               style={{
-                padding: '12px 14px',
+                padding: '14px',
                 borderRadius: '12px',
                 background: 'rgba(48, 209, 88, 0.08)',
                 border: '1px solid rgba(48, 209, 88, 0.25)',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '6px',
+                gap: '10px',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 600, color: 'var(--accent-green)' }}>
@@ -164,8 +226,63 @@ export default function Integrations() {
                   <span className="mono">{googleSheets.email}</span>
                 </div>
               )}
+
+              {googleSheets.spreadsheetId ? (
+                <div
+                  style={{
+                    marginTop: '4px',
+                    paddingTop: '10px',
+                    borderTop: '1px solid rgba(48, 209, 88, 0.2)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '8px',
+                  }}
+                >
+                  <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>
+                    Linked Sheet: <strong style={{ color: 'var(--text-primary)' }}>{googleSheets.spreadsheetName || 'FluxPay Payments'}</strong>
+                    {' '}• Auto-sync active
+                  </div>
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                    <a href={spreadsheetUrl} target="_blank" rel="noreferrer">
+                      <Button variant="secondary" size="sm">
+                        <ExternalLink size={14} /> Open Sheet
+                      </Button>
+                    </a>
+                    <Button variant="primary" size="sm" loading={exporting} onClick={handleExport}>
+                      <UploadCloud size={14} /> Sync Past Transactions
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div
+                  style={{
+                    marginTop: '4px',
+                    paddingTop: '10px',
+                    borderTop: '1px solid rgba(48, 209, 88, 0.2)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '10px',
+                  }}
+                >
+                  <Button variant="primary" size="sm" loading={creatingSheet} onClick={handleCreateSheet}>
+                    <Plus size={14} /> Create FluxPay Sheet
+                  </Button>
+                  <form onSubmit={handleLinkSheet} style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                    <input
+                      className="apple-input"
+                      style={{ flex: 1, minWidth: '180px', padding: '8px 12px', fontSize: '12.5px' }}
+                      placeholder="Or paste Sheet URL / ID..."
+                      value={sheetUrlInput}
+                      onChange={(e) => setSheetUrlInput(e.target.value)}
+                    />
+                    <Button type="submit" variant="secondary" size="sm" loading={linkingSheet}>
+                      <Link2 size={14} /> Link
+                    </Button>
+                  </form>
+                </div>
+              )}
             </div>
-          ) : null}
+          )}
 
           <div style={{ marginTop: 'auto', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
             {googleSheets.isConnected ? (
