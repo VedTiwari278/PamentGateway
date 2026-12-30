@@ -216,6 +216,54 @@ const res = await fetch("${sheetsApiBase}/job_sheet/rows?externalUserId=" + user
 });
 const { rows } = await res.json();`;
 
+  const frontendCardSnippet = `import { useEffect, useState } from "react";
+
+const FLUXPAY_SHEETS_API = "${sheetsApiBase}";
+const FLUXPAY_PUBLIC_KEY = "pk_live_your_public_key";
+
+export default function GoogleSheetConnectCard({ userId }) {
+  const [status, setStatus] = useState({ isConnected: false, email: "", eventSheets: [] });
+  const [loading, setLoading] = useState(false);
+
+  const loadStatus = async () => {
+    const res = await fetch(
+      \`\${FLUXPAY_SHEETS_API}/status?externalUserId=\${encodeURIComponent(userId)}\`,
+      { headers: { "x-public-key": FLUXPAY_PUBLIC_KEY } }
+    );
+    const data = await res.json();
+    if (data.success) setStatus(data);
+  };
+
+  useEffect(() => {
+    if (userId) loadStatus();
+  }, [userId]);
+
+  const handleConnect = async () => {
+    setLoading(true);
+    try {
+      const returnUrl = encodeURIComponent(window.location.origin + window.location.pathname);
+      const res = await fetch(
+        \`\${FLUXPAY_SHEETS_API}/connect-url?externalUserId=\${encodeURIComponent(userId)}&returnUrl=\${returnUrl}\`,
+        { headers: { "x-public-key": FLUXPAY_PUBLIC_KEY } }
+      );
+      const data = await res.json();
+      if (data.url) window.location.href = data.url;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div style={{ border: "1px solid #ddd", borderRadius: 12, padding: 20, maxWidth: 420 }}>
+      <h3>Google Sheets Sync</h3>
+      <p>{status.isConnected ? \`Connected: \${status.email}\` : "Not connected yet"}</p>
+      <button onClick={handleConnect} disabled={loading}>
+        {loading ? "Redirecting..." : status.isConnected ? "Reconnect Google" : "Connect Google Sheet"}
+      </button>
+    </div>
+  );
+}`;
+
   return (
     <div className="container" style={{ padding: '36px 32px 64px' }}>
       <div style={{ marginBottom: '24px' }}>
@@ -401,6 +449,7 @@ const { rows } = await res.json();`;
           <CodeBlock title="3. Register Dynamic Event Tab (POST /api/v1/sheets/events)" language="javascript" code={registerSnippet} />
           <CodeBlock title="4. Auto-Sync Event Row (POST /api/v1/sheets/sync)" language="javascript" code={syncSnippet} />
           <CodeBlock title="5. Read Live Rows (GET /api/v1/sheets/:event/rows)" language="javascript" code={rowsSnippet} />
+          <CodeBlock title="6. Ready-to-Use React Component (GoogleSheetConnectCard.jsx)" language="jsx" code={frontendCardSnippet} />
         </div>
       </Card>
 
