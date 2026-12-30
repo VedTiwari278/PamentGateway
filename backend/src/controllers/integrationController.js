@@ -36,7 +36,10 @@ const getGoogleOAuthConfig = () => ({
 
 exports.getIntegrations = async (req, res) => {
   try {
-    const doc = await GoogleSheetIntegration.findOne({ user: req.user._id }).lean();
+    const doc = await GoogleSheetIntegration.findOne({
+      user: req.user._id,
+      externalUserId: 'default',
+    }).lean();
     res.json({
       success: true,
       googleSheets: doc
@@ -72,9 +75,11 @@ exports.getGoogleAuthUrl = async (req, res) => {
       });
     }
 
-    const state = jwt.sign({ userId: req.user._id.toString() }, process.env.JWT_SECRET, {
-      expiresIn: '10m',
-    });
+    const state = jwt.sign(
+      { userId: req.user._id.toString(), externalUserId: 'default' },
+      process.env.JWT_SECRET,
+      { expiresIn: '10m' }
+    );
 
     const params = new URLSearchParams({
       client_id: clientId,
@@ -117,8 +122,23 @@ exports.handleGoogleCallback = async (req, res) => {
     }
 
     const userId = decoded?.userId;
+    const externalUserId = String(decoded?.externalUserId || 'default').trim() || 'default';
+    const returnUrl = String(decoded?.returnUrl || '').trim();
+    const buildRedirect = (status, reason = '') => {
+      if (returnUrl && /^https?:\/\//i.test(returnUrl)) {
+        const sep = returnUrl.includes('?') ? '&' : '?';
+        const base = `${returnUrl}${sep}google=${status}&externalUserId=${encodeURIComponent(
+          externalUserId
+        )}`;
+        return reason ? `${base}&reason=${encodeURIComponent(reason)}` : base;
+      }
+      return reason
+        ? `${clientBase}/integrations?google=${status}&reason=${encodeURIComponent(reason)}`
+        : `${clientBase}/integrations?google=${status}`;
+    };
+
     if (!userId) {
-      return res.redirect(`${clientBase}/integrations?google=error&reason=invalid_user`);
+      return res.redirect(buildRedirect('error', 'invalid_user'));
     }
 
     const { clientId, clientSecret, redirectUri } = getGoogleOAuthConfig();
@@ -146,13 +166,14 @@ exports.handleGoogleCallback = async (req, res) => {
     });
     const userInfo = await userInfoRes.json();
 
-    const existing = await GoogleSheetIntegration.findOne({ user: userId });
+    const existing = await GoogleSheetIntegration.findOne({ user: userId, externalUserId });
     const tokenExpiry = tokenData.expires_in
       ? new Date(Date.now() + Number(tokenData.expires_in) * 1000)
       : null;
 
     const update = {
       user: userId,
+      externalUserId,
       googleId: userInfo?.id || '',
       email: userInfo?.email || '',
       accessTokenEncrypted: encrypt(tokenData.access_token),
@@ -166,12 +187,12 @@ exports.handleGoogleCallback = async (req, res) => {
       update.refreshTokenEncrypted = existing.refreshTokenEncrypted;
     }
 
-    await GoogleSheetIntegration.findOneAndUpdate({ user: userId }, update, {
+    await GoogleSheetIntegration.findOneAndUpdate({ user: userId, externalUserId }, update, {
       upsert: true,
       new: true,
     });
 
-    return res.redirect(`${clientBase}/integrations?google=connected`);
+    return res.redirect(buildRedirect('connected'));
   } catch (error) {
     console.error('Google OAuth callback error:', error);
     return res.redirect(`${clientBase}/integrations?google=error&reason=server_error`);
@@ -180,7 +201,10 @@ exports.handleGoogleCallback = async (req, res) => {
 
 exports.disconnectGoogle = async (req, res) => {
   try {
-    await GoogleSheetIntegration.findOneAndDelete({ user: req.user._id });
+    await GoogleSheetIntegration.findOneAndDelete({
+      user: req.user._id,
+      externalUserId: 'default',
+    });
     res.json({ success: true, message: 'Google Sheets disconnected.' });
   } catch (error) {
     console.error('Disconnect Google error:', error);

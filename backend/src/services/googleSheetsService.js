@@ -150,7 +150,10 @@ const appendRowsToSheet = async (integration, rows) => {
 const syncTransactionToSheet = async (userId, tx) => {
   try {
     if (!userId || !tx) return false;
-    const integration = await GoogleSheetIntegration.findOne({ user: userId });
+    const integration = await GoogleSheetIntegration.findOne({
+      user: userId,
+      externalUserId: 'default',
+    });
     if (!integration?.isConnected || !integration?.spreadsheetId) return false;
     return await appendRowsToSheet(integration, [formatTransactionRow(tx)]);
   } catch (err) {

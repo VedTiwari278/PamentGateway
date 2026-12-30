@@ -1,3 +1,4 @@
+const jwt = require('jsonwebtoken');
 const GoogleSheetIntegration = require('../models/GoogleSheetIntegration');
 const {
   ensureEventTab,
@@ -5,11 +6,82 @@ const {
   readSheetRows,
 } = require('../services/googleSheetsService');
 
-exports.getSheetStatus = async (req, res) => {
+const GOOGLE_SCOPES = [
+  'openid',
+  'email',
+  'profile',
+  'https://www.googleapis.com/auth/spreadsheets',
+].join(' ');
+
+const resolveExternalUserId = (req) =>
+  String(
+    req.query?.externalUserId ||
+      req.body?.externalUserId ||
+      req.headers['x-external-user-id'] ||
+      'default'
+  ).trim() || 'default';
+
+exports.getConnectUrl = async (req, res) => {
   try {
-    const integration = await GoogleSheetIntegration.findOne({ user: req.merchantConfig.user }).lean();
+    const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
+    const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || '').trim();
+    const redirectUri = (
+      process.env.GOOGLE_REDIRECT_URI ||
+      'http://localhost:5000/api/integrations/google/callback'
+    ).trim();
+
+    if (!clientId || !clientSecret) {
+      return res.status(400).json({
+        success: false,
+        message: 'Google OAuth is not configured on the FluxPay server.',
+      });
+    }
+
+    const externalUserId = resolveExternalUserId(req);
+    const returnUrl = String(req.query?.returnUrl || '').trim();
+
+    const state = jwt.sign(
+      {
+        userId: req.merchantConfig.user.toString(),
+        externalUserId,
+        returnUrl,
+      },
+      process.env.JWT_SECRET,
+      { expiresIn: '10m' }
+    );
+
+    const params = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      response_type: 'code',
+      scope: GOOGLE_SCOPES,
+      access_type: 'offline',
+      prompt: 'consent',
+      state,
+    });
+
     res.json({
       success: true,
+      externalUserId,
+      url: `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`,
+    });
+  } catch (error) {
+    console.error('Get connect URL error:', error);
+    res.status(500).json({ success: false, message: 'Failed to generate connect URL.' });
+  }
+};
+
+exports.getSheetStatus = async (req, res) => {
+  try {
+    const externalUserId = resolveExternalUserId(req);
+    const integration = await GoogleSheetIntegration.findOne({
+      user: req.merchantConfig.user,
+      externalUserId,
+    }).lean();
+
+    res.json({
+      success: true,
+      externalUserId,
       isConnected: Boolean(integration?.isConnected),
       email: integration?.email || '',
       spreadsheetId: integration?.spreadsheetId || '',
@@ -24,13 +96,17 @@ exports.getSheetStatus = async (req, res) => {
 
 exports.registerEventSheet = async (req, res) => {
   try {
+    const externalUserId = resolveExternalUserId(req);
     const { eventKey, tabName, headers = [] } = req.body;
-    const integration = await GoogleSheetIntegration.findOne({ user: req.merchantConfig.user });
+    const integration = await GoogleSheetIntegration.findOne({
+      user: req.merchantConfig.user,
+      externalUserId,
+    });
 
     if (!integration?.isConnected) {
       return res.status(400).json({
         success: false,
-        message: 'Google Sheets is not connected yet. Connect via FluxPay Integrations page.',
+        message: `Google Sheets is not connected for "${externalUserId}". Use GET /api/v1/sheets/connect-url first.`,
       });
     }
 
@@ -49,6 +125,7 @@ exports.registerEventSheet = async (req, res) => {
 
     res.status(201).json({
       success: true,
+      externalUserId,
       message: `Event sheet "${entry.tabName}" is ready.`,
       eventSheet: entry,
       spreadsheetId: integration.spreadsheetId,
@@ -64,6 +141,7 @@ exports.registerEventSheet = async (req, res) => {
 
 exports.syncEvent = async (req, res) => {
   try {
+    const externalUserId = resolveExternalUserId(req);
     const { event, eventKey, row, data } = req.body;
     const targetEvent = event || eventKey;
 
@@ -71,16 +149,19 @@ exports.syncEvent = async (req, res) => {
       return res.status(400).json({ success: false, message: 'event name is required.' });
     }
 
-    const integration = await GoogleSheetIntegration.findOne({ user: req.merchantConfig.user });
+    const integration = await GoogleSheetIntegration.findOne({
+      user: req.merchantConfig.user,
+      externalUserId,
+    });
     if (!integration?.isConnected) {
       return res.status(400).json({
         success: false,
-        message: 'Google Sheets is not connected yet. Connect via FluxPay Integrations page.',
+        message: `Google Sheets is not connected for "${externalUserId}".`,
       });
     }
 
     const result = await appendEventRow(integration, targetEvent, row, data);
-    res.json({ success: true, ...result });
+    res.json({ success: true, externalUserId, ...result });
   } catch (error) {
     console.error('Sync event error:', error);
     res.status(error?.statusCode || 500).json({
@@ -92,11 +173,18 @@ exports.syncEvent = async (req, res) => {
 
 exports.getEventRows = async (req, res) => {
   try {
+    const externalUserId = resolveExternalUserId(req);
     const cleanKey = String(req.params.event || '').trim().toLowerCase();
-    const integration = await GoogleSheetIntegration.findOne({ user: req.merchantConfig.user });
+    const integration = await GoogleSheetIntegration.findOne({
+      user: req.merchantConfig.user,
+      externalUserId,
+    });
 
     if (!integration?.isConnected) {
-      return res.status(400).json({ success: false, message: 'Google Sheets is not connected.' });
+      return res.status(400).json({
+        success: false,
+        message: `Google Sheets is not connected for "${externalUserId}".`,
+      });
     }
 
     const eventSheet = (integration.eventSheets || []).find((e) => e.eventKey === cleanKey);
@@ -107,6 +195,7 @@ exports.getEventRows = async (req, res) => {
     const rows = await readSheetRows(integration, `'${eventSheet.tabName}'!A1:Z500`);
     res.json({
       success: true,
+      externalUserId,
       eventKey: cleanKey,
       tabName: eventSheet.tabName,
       rows,

@@ -6,7 +6,12 @@ const googleSheetIntegrationSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       required: true,
-      unique: true,
+      index: true,
+    },
+    externalUserId: {
+      type: String,
+      trim: true,
+      default: 'default',
       index: true,
     },
     googleId: {
@@ -57,5 +62,7 @@ const googleSheetIntegrationSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+googleSheetIntegrationSchema.index({ user: 1, externalUserId: 1 }, { unique: true });
 
 module.exports = mongoose.model('GoogleSheetIntegration', googleSheetIntegrationSchema);
