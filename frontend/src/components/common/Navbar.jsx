@@ -10,6 +10,7 @@ const NAV_ITEMS = [
   { to: '/dashboard', label: 'Overview' },
   { to: '/credentials', label: 'Credentials' },
   { to: '/payment-links', label: 'Links & QR' },
+  { to: '/integrations', label: 'Integrations' },
   { to: '/transactions', label: 'Transactions' },
   { to: '/guide', label: 'Option A Guide' },
   { to: '/profile', label: 'Profile' },

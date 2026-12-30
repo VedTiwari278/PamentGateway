@@ -22,6 +22,7 @@ import Dashboard from './pages/Dashboard';
 import Credentials from './pages/Credentials';
 import Transactions from './pages/Transactions';
 import PaymentLinks from './pages/PaymentLinks';
+import Integrations from './pages/Integrations';
 import IntegrationGuide from './pages/IntegrationGuide';
 import Profile from './pages/Profile';
 import ErrorPage from './pages/ErrorPage';
@@ -120,6 +121,22 @@ const router = createBrowserRouter([
           try {
             const { data } = await api.get('/merchant/config');
             return data.config;
+          } catch (err) {
+            return handleLoaderError(err);
+          }
+        },
+      },
+      {
+        path: '/integrations',
+        element: (
+          <ProtectedRoute>
+            <Integrations />
+          </ProtectedRoute>
+        ),
+        loader: async () => {
+          try {
+            const { data } = await api.get('/integrations');
+            return data;
           } catch (err) {
             return handleLoaderError(err);
           }
