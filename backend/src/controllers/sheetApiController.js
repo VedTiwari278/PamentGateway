@@ -208,3 +208,21 @@ exports.getEventRows = async (req, res) => {
     });
   }
 };
+
+exports.disconnectExternalSheet = async (req, res) => {
+  try {
+    const externalUserId = resolveExternalUserId(req);
+    await GoogleSheetIntegration.findOneAndDelete({
+      user: req.merchantConfig.user,
+      externalUserId,
+    });
+    res.json({
+      success: true,
+      externalUserId,
+      message: 'Google Sheets disconnected.',
+    });
+  } catch (error) {
+    console.error('Disconnect external sheet error:', error);
+    res.status(500).json({ success: false, message: 'Failed to disconnect Google Sheets.' });
+  }
+};

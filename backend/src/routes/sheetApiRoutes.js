@@ -6,6 +6,7 @@ const {
   registerEventSheet,
   syncEvent,
   getEventRows,
+  disconnectExternalSheet,
 } = require('../controllers/sheetApiController');
 const { authenticateGateway } = require('../middleware/apiKeyMiddleware');
 
@@ -17,5 +18,6 @@ router.get('/status', getSheetStatus);
 router.post('/events', registerEventSheet);
 router.post('/sync', syncEvent);
 router.get('/:event/rows', getEventRows);
+router.delete('/disconnect', disconnectExternalSheet);
 
 module.exports = router;
