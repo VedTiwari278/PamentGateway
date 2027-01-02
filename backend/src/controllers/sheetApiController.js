@@ -212,14 +212,24 @@ exports.getEventRows = async (req, res) => {
 exports.disconnectExternalSheet = async (req, res) => {
   try {
     const externalUserId = resolveExternalUserId(req);
-    await GoogleSheetIntegration.findOneAndDelete({
-      user: req.merchantConfig.user,
-      externalUserId,
-    });
+    await GoogleSheetIntegration.findOneAndUpdate(
+      {
+        user: req.merchantConfig.user,
+        externalUserId,
+      },
+      {
+        $set: {
+          isConnected: false,
+          accessTokenEncrypted: '',
+          refreshTokenEncrypted: '',
+          tokenExpiry: null,
+        },
+      }
+    );
     res.json({
       success: true,
       externalUserId,
-      message: 'Google Sheets disconnected.',
+      message: 'Google Sheets disconnected. Your saved event sheets are preserved for reconnect.',
     });
   } catch (error) {
     console.error('Disconnect external sheet error:', error);

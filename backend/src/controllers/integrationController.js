@@ -223,11 +223,24 @@ exports.handleGoogleCallback = async (req, res) => {
 
 exports.disconnectGoogle = async (req, res) => {
   try {
-    await GoogleSheetIntegration.findOneAndDelete({
-      user: req.user._id,
-      externalUserId: 'default',
+    await GoogleSheetIntegration.findOneAndUpdate(
+      {
+        user: req.user._id,
+        externalUserId: 'default',
+      },
+      {
+        $set: {
+          isConnected: false,
+          accessTokenEncrypted: '',
+          refreshTokenEncrypted: '',
+          tokenExpiry: null,
+        },
+      }
+    );
+    res.json({
+      success: true,
+      message: 'Google Sheets disconnected. Your saved sheet config is preserved for reconnect.',
     });
-    res.json({ success: true, message: 'Google Sheets disconnected.' });
   } catch (error) {
     console.error('Disconnect Google error:', error);
     res.status(500).json({ success: false, message: 'Failed to disconnect Google Sheets.' });
